@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Secure optional OCR model packs with strict manifests, SHA-256 asset verification, private atomic installation, activation, listing, and removal
+- Runtime language-to-model routing for file, PDF, screen, clipboard, watch, searchable-PDF, and universal OCR workflows
+- An immutable `builtin-latin` pack that remains available as the zero-install default and recovery path
 - Deterministic invoice, receipt, form, and table extraction with `--schema` and `--tables`
 - Field-level confidence and source-line metadata plus lossless duplicate form-key handling
 - CSV output for structured fields, table cells, ordinary documents, and AI-ready chunks

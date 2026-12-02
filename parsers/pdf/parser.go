@@ -260,7 +260,7 @@ func (p *Parser) ocrPages(ctx context.Context, path string, start, end int, sele
 
 	var result strings.Builder
 	for index, imagePath := range images {
-		text, err := ocr.RecognizeEnhancedLayout(ctx, imagePath, selection.Smart, selection.Enhance, selection.Layout)
+		text, err := ocr.RecognizeEnhancedLanguageLayout(ctx, imagePath, selection.Smart, selection.Enhance, selection.Layout, selection.Language)
 		if err != nil {
 			return parser.ParseResult{}, wrapError(fmt.Sprintf("failed to OCR extracted PDF image %d", index+1), err)
 		}

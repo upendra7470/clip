@@ -24,6 +24,7 @@ import (
 
 	"github.com/upendra7470/clip/internal/filetype"
 	clipLayout "github.com/upendra7470/clip/internal/layout"
+	"github.com/upendra7470/clip/internal/modelpacks"
 	"github.com/upendra7470/clip/internal/ocrbundle"
 	"github.com/upendra7470/clip/internal/parser"
 	"github.com/upendra7470/clip/internal/security"
@@ -37,17 +38,17 @@ type layoutRunner interface {
 	RecognizeLayout(ctx context.Context, file string, mode clipLayout.Mode) (string, error)
 }
 
-type bundledRunner struct{}
+type bundledRunner struct{ language string }
 
-func (bundledRunner) Recognize(ctx context.Context, file string) (string, error) {
-	return runBundled(ctx, file, false)
+func (runner bundledRunner) Recognize(ctx context.Context, file string) (string, error) {
+	return runBundled(ctx, file, false, runner.language)
 }
 
-func (bundledRunner) RecognizeLayout(ctx context.Context, file string, mode clipLayout.Mode) (string, error) {
+func (runner bundledRunner) RecognizeLayout(ctx context.Context, file string, mode clipLayout.Mode) (string, error) {
 	if mode == clipLayout.Plain {
-		return runBundled(ctx, file, false)
+		return runBundled(ctx, file, false, runner.language)
 	}
-	output, err := runBundled(ctx, file, true)
+	output, err := runBundled(ctx, file, true, runner.language)
 	if err != nil {
 		return "", err
 	}
@@ -58,15 +59,24 @@ func (bundledRunner) RecognizeLayout(ctx context.Context, file string, mode clip
 	return clipLayout.Render(tokens, mode), nil
 }
 
-func runBundled(ctx context.Context, file string, structured bool) (string, error) {
+func runBundled(ctx context.Context, file string, structured bool, language string) (string, error) {
 	paths, err := ocrbundle.Resolve()
 	if err != nil {
 		return "", err
 	}
 
+	manager, err := modelpacks.DefaultManager()
+	if err != nil {
+		return "", err
+	}
+	models, err := manager.Resolve(language, paths.DetectionModel, paths.RecognitionModel)
+	if err != nil {
+		return "", err
+	}
+
 	args := []string{
-		"--detect-model", paths.DetectionModel,
-		"--rec-model", paths.RecognitionModel,
+		"--detect-model", models.DetectionModel,
+		"--rec-model", models.RecognitionModel,
 	}
 	if structured {
 		args = append(args, "--json")
@@ -187,6 +197,13 @@ func RecognizeSmartLayout(ctx context.Context, file string, smart bool, layoutVa
 // RecognizeEnhancedLayout performs optional multi-pass preprocessing and OCR
 // result selection in addition to smart layout reconstruction.
 func RecognizeEnhancedLayout(ctx context.Context, file string, smart, enhance bool, layoutValue string) (string, error) {
+	return RecognizeEnhancedLanguageLayout(ctx, file, smart, enhance, layoutValue, "auto")
+}
+
+// RecognizeEnhancedLanguageLayout also selects an installed OCR model pack
+// for the requested language.
+func RecognizeEnhancedLanguageLayout(ctx context.Context, file string, smart, enhance bool, layoutValue, language string) (string, error) {
+	runner := bundledRunner{language: language}
 	if enhance {
 		variants, cleanup, err := prepareEnhancedVariants(file)
 		if err != nil {
@@ -199,7 +216,7 @@ func RecognizeEnhancedLayout(ctx context.Context, file string, smart, enhance bo
 		if err != nil {
 			return "", err
 		}
-		return recognizeEnhanced(ocrCtx, bundledRunner{}, variants, mode)
+		return recognizeEnhanced(ocrCtx, runner, variants, mode)
 	}
 	prepared, cleanup, err := prepareImage(file, smart)
 	if err != nil {
@@ -213,9 +230,9 @@ func RecognizeEnhancedLayout(ctx context.Context, file string, smart, enhance bo
 		return "", err
 	}
 	if smart {
-		return recognizeBestOrientationLayout(ocrCtx, bundledRunner{}, prepared, mode)
+		return recognizeBestOrientationLayout(ocrCtx, runner, prepared, mode)
 	}
-	return recognizeWithLayout(ocrCtx, bundledRunner{}, prepared, mode)
+	return recognizeWithLayout(ocrCtx, runner, prepared, mode)
 }
 
 func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) (parser.ParseResult, error) {
@@ -227,13 +244,17 @@ func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) 
 	}
 
 	var text string
+	runner := p.runner
+	if _, bundled := runner.(bundledRunner); bundled {
+		runner = bundledRunner{language: req.Selection.Language}
+	}
 	if req.Selection.Enhance {
 		variants, cleanup, prepareErr := prepareEnhancedVariants(req.File)
 		if prepareErr != nil {
 			return parser.ParseResult{}, prepareErr
 		}
 		defer cleanup()
-		text, err = recognizeEnhanced(ocrCtx, p.runner, variants, mode)
+		text, err = recognizeEnhanced(ocrCtx, runner, variants, mode)
 	} else {
 		prepared, cleanup, prepareErr := prepareImage(req.File, req.Selection.Smart)
 		if prepareErr != nil {
@@ -241,9 +262,9 @@ func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) 
 		}
 		defer cleanup()
 		if req.Selection.Smart {
-			text, err = recognizeBestOrientationLayout(ocrCtx, p.runner, prepared, mode)
+			text, err = recognizeBestOrientationLayout(ocrCtx, runner, prepared, mode)
 		} else {
-			text, err = recognizeWithLayout(ocrCtx, p.runner, prepared, mode)
+			text, err = recognizeWithLayout(ocrCtx, runner, prepared, mode)
 		}
 	}
 	if err != nil {

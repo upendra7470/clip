@@ -21,6 +21,7 @@ import (
 	"github.com/upendra7470/clip/internal/detect"
 	"github.com/upendra7470/clip/internal/filetype"
 	clipLayout "github.com/upendra7470/clip/internal/layout"
+	"github.com/upendra7470/clip/internal/modelpacks"
 	clipoutput "github.com/upendra7470/clip/internal/output"
 	"github.com/upendra7470/clip/internal/parser"
 	"github.com/upendra7470/clip/internal/registry"
@@ -91,6 +92,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	limitFlag := flagSet.Int("limit", searchindex.DefaultResultMax, "Maximum number of search results")
 	schemaFlag := flagSet.String("schema", "", "Extract structured data: invoice, receipt, form, or table")
 	tablesFlag := flagSet.Bool("tables", false, "Extract detected tabular rows as structured data")
+	modelsFlag := flagSet.Bool("models", false, "List installed OCR model packs")
+	modelInstallFlag := flagSet.String("model-install", "", "Install a verified OCR model pack directory")
+	modelUseFlag := flagSet.String("model-use", "", "Activate an installed OCR model pack")
+	modelRemoveFlag := flagSet.String("model-remove", "", "Remove an installed OCR model pack")
 	err := flagSet.Parse(args)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error parsing flags: %v\n", err)
@@ -116,6 +121,72 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		fmt.Fprint(stdout, script)
+		return 0
+	}
+	modelCommands := 0
+	if *modelsFlag {
+		modelCommands++
+	}
+	if *modelInstallFlag != "" {
+		modelCommands++
+	}
+	if *modelUseFlag != "" {
+		modelCommands++
+	}
+	if *modelRemoveFlag != "" {
+		modelCommands++
+	}
+	if modelCommands > 1 {
+		fmt.Fprintln(stderr, "Error: choose only one model management command")
+		return 1
+	}
+	if modelCommands == 1 {
+		if len(flagSet.Args()) != 0 {
+			fmt.Fprintln(stderr, "Error: model management commands do not accept document inputs")
+			return 1
+		}
+		manager, err := modelpacks.DefaultManager()
+		if err != nil {
+			fmt.Fprintf(stderr, "Error: %v\n", err)
+			return 1
+		}
+		switch {
+		case *modelsFlag:
+			packs, err := manager.List()
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			fmt.Fprintln(stdout, "OCR model packs:")
+			for _, pack := range packs {
+				marker := " "
+				if pack.Active {
+					marker = "*"
+				}
+				fmt.Fprintf(stdout, "%s %s %s  languages=%s  scripts=%s\n", marker, pack.Manifest.Name, pack.Manifest.Version, strings.Join(pack.Manifest.Languages, ","), strings.Join(pack.Manifest.Scripts, ","))
+			}
+		case *modelInstallFlag != "":
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+			defer cancel()
+			manifest, err := manager.Install(ctx, *modelInstallFlag)
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "✓ Installed OCR model pack %s %s\n", manifest.Name, manifest.Version)
+		case *modelUseFlag != "":
+			if err := manager.Activate(*modelUseFlag); err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "✓ Active OCR model pack: %s\n", *modelUseFlag)
+		case *modelRemoveFlag != "":
+			if err := manager.Remove(*modelRemoveFlag); err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "✓ Removed OCR model pack: %s\n", *modelRemoveFlag)
+		}
 		return 0
 	}
 	if *chunkSize < 0 {
@@ -444,7 +515,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		selection := parser.Selection{Smart: *smartFlag, Enhance: *enhanceFlag, Language: *languageFlag, Layout: *layoutFlag}
 		if len(snapshot.Image) > 0 {
 			text, err := clipboardocr.RecognizeOnce(ctx, clipboard.ImageEvent{Bytes: snapshot.Image}, func(ctx context.Context, path string) (string, error) {
-				return ocr.RecognizeEnhancedLayout(ctx, path, selection.Smart, selection.Enhance, selection.Layout)
+				return ocr.RecognizeEnhancedLanguageLayout(ctx, path, selection.Smart, selection.Enhance, selection.Layout, selection.Language)
 			})
 			if err != nil {
 				fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -517,7 +588,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			Rich:   *richFlag,
 			Stdout: *stdoutFlag,
 		}, func(ctx context.Context, path string) (string, error) {
-			return ocr.RecognizeEnhancedLayout(ctx, path, *smartFlag, *enhanceFlag, *layoutFlag)
+			return ocr.RecognizeEnhancedLanguageLayout(ctx, path, *smartFlag, *enhanceFlag, *layoutFlag, *languageFlag)
 		}, clipboardAdapter, stdout, stderr)
 		if err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -547,7 +618,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			Rich:   *richFlag,
 			Stdout: *stdoutFlag,
 		}, func(ctx context.Context, path string) (string, error) {
-			return ocr.RecognizeEnhancedLayout(ctx, path, *smartFlag, *enhanceFlag, *layoutFlag)
+			return ocr.RecognizeEnhancedLanguageLayout(ctx, path, *smartFlag, *enhanceFlag, *layoutFlag, *languageFlag)
 		}, clipboardAdapter, stdout, stderr)
 		if err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -924,6 +995,10 @@ func showHelp() {
 	fmt.Println("  clip --help")
 	fmt.Println("  clip --ocr-status")
 	fmt.Println("  clip --completion bash|zsh|fish|powershell")
+	fmt.Println("  clip --models")
+	fmt.Println("  clip --model-install <directory>")
+	fmt.Println("  clip --model-use <name>")
+	fmt.Println("  clip --model-remove <name>")
 	fmt.Println()
 	fmt.Println("Advanced OCR and workflow options:")
 	fmt.Println("  --smart             Clean OCR and preserve structure as Markdown")
@@ -948,7 +1023,11 @@ func showHelp() {
 	fmt.Println("  --output <file>     Write to a file instead of clipboard")
 	fmt.Println("  --stdout            Print extracted content")
 	fmt.Println("  --recursive         Process directories recursively")
-	fmt.Println("  --lang <hint>       Auto-detect supported Latin-script languages")
+	fmt.Println("  --lang <hint>       Select a language from the installed OCR model packs")
+	fmt.Println("  --models            List built-in and installed OCR model packs")
+	fmt.Println("  --model-install     Verify and install a local OCR model pack")
+	fmt.Println("  --model-use         Activate an installed pack for --lang auto")
+	fmt.Println("  --model-remove      Remove an optional installed model pack")
 	fmt.Println()
 	fmt.Println("OCR is built in and works offline; no external tools are required.")
 }
@@ -1070,16 +1149,21 @@ func isSupportedBatchExtension(extension string) bool {
 }
 
 func validateOCRLanguage(language string) error {
-	switch strings.ToLower(language) {
-	case "auto", "latin", "en", "eng", "fr", "de", "es", "it", "pt", "nl":
-		return nil
-	default:
-		return fmt.Errorf("unsupported OCR language hint %q; v2 supports automatic Latin-script recognition", language)
+	if strings.EqualFold(language, "eng") {
+		language = "en"
 	}
+	manager, err := modelpacks.DefaultManager()
+	if err != nil {
+		return err
+	}
+	if manager.Supports(language) {
+		return nil
+	}
+	return fmt.Errorf("no installed OCR model pack supports language %q; use --models to inspect available languages", language)
 }
 
 func completionScript(shell string) (string, error) {
-	flags := "--help --version --list --inspect --ocr-status --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
+	flags := "--help --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
 	switch strings.ToLower(shell) {
 	case "bash":
 		return "_clip() { COMPREPLY=( $(compgen -W '" + flags + "' -- \"${COMP_WORDS[COMP_CWORD]}\") ); }\ncomplete -F _clip clip\n", nil
