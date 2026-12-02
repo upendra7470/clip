@@ -30,6 +30,7 @@ import (
 	"github.com/upendra7470/clip/internal/searchablepdf"
 	"github.com/upendra7470/clip/internal/searchindex"
 	"github.com/upendra7470/clip/internal/security"
+	"github.com/upendra7470/clip/internal/structured"
 	"github.com/upendra7470/clip/parsers/csv"
 	"github.com/upendra7470/clip/parsers/docx"
 	"github.com/upendra7470/clip/parsers/html"
@@ -66,7 +67,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	listFlag := flagSet.Bool("list", false, "List document units (pages, sections, slides, etc.)")
 	inspectFlag := flagSet.Bool("inspect", false, "Inspect document units (pages, sections, slides, etc.)")
 	ocrStatus := flagSet.Bool("ocr-status", false, "Show OCR engine availability")
-	formatFlag := flagSet.String("format", "text", "Output format: text, markdown, json, or jsonl")
+	formatFlag := flagSet.String("format", "text", "Output format: text, markdown, json, jsonl, or csv")
 	chunkSize := flagSet.Int("chunks", 0, "Split output into AI-ready chunks of approximately N characters")
 	outputPath := flagSet.String("output", "", "Write extracted content to a file instead of the clipboard")
 	stdoutFlag := flagSet.Bool("stdout", false, "Write extracted content to standard output")
@@ -88,6 +89,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	searchFlag := flagSet.String("search", "", "Search the local document index")
 	libraryFlag := flagSet.String("library", "", "Use a specific local document index file")
 	limitFlag := flagSet.Int("limit", searchindex.DefaultResultMax, "Maximum number of search results")
+	schemaFlag := flagSet.String("schema", "", "Extract structured data: invoice, receipt, form, or table")
+	tablesFlag := flagSet.Bool("tables", false, "Extract detected tabular rows as structured data")
 	err := flagSet.Parse(args)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error parsing flags: %v\n", err)
@@ -126,6 +129,32 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if *indexFlag && *searchFlag != "" {
 		fmt.Fprintln(stderr, "Error: --index and --search cannot be used together")
 		return 1
+	}
+	schemaValue := strings.ToLower(strings.TrimSpace(*schemaFlag))
+	if *tablesFlag {
+		if schemaValue != "" && schemaValue != "table" {
+			fmt.Fprintln(stderr, "Error: --tables cannot be combined with a non-table --schema")
+			return 1
+		}
+		schemaValue = "table"
+	}
+	if schemaValue != "" {
+		if err := structured.ValidateSchema(schemaValue); err != nil {
+			fmt.Fprintf(stderr, "Error: %v\n", err)
+			return 1
+		}
+		if *autoFlag || *clipboardFlag || *watchFlag || *screenFlag || *searchableFlag || *listFlag || *inspectFlag || *indexFlag || *searchFlag != "" {
+			fmt.Fprintln(stderr, "Error: structured extraction requires a file or directory input")
+			return 1
+		}
+		if *richFlag {
+			fmt.Fprintln(stderr, "Error: structured extraction does not support --rich")
+			return 1
+		}
+		if *chunkSize > 0 {
+			fmt.Fprintln(stderr, "Error: structured extraction does not support --chunks")
+			return 1
+		}
 	}
 	if (*indexFlag || *searchFlag != "") && (*autoFlag || *clipboardFlag || *watchFlag || *screenFlag || *imageFlag || *pdfFlag || *searchableFlag || *listFlag || *inspectFlag) {
 		fmt.Fprintln(stderr, "Error: local search commands cannot be combined with other input modes")
@@ -638,7 +667,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
-	v2Mode := *autoFlag || *smartFlag || *enhanceFlag || *imageFlag || *pdfFlag || *richFlag || *layoutFlag != "auto" || *formatFlag != "text" || *chunkSize > 0 || *outputPath != "" || *stdoutFlag || *recursiveFlag || *languageFlag != "auto" || info.IsDir()
+	v2Mode := schemaValue != "" || *autoFlag || *smartFlag || *enhanceFlag || *imageFlag || *pdfFlag || *richFlag || *layoutFlag != "auto" || *formatFlag != "text" || *chunkSize > 0 || *outputPath != "" || *stdoutFlag || *recursiveFlag || *languageFlag != "auto" || info.IsDir()
 	if v2Mode {
 		paths := []string{resolvedPath}
 		if info.IsDir() {
@@ -656,6 +685,29 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 		if remoteSource != "" && len(documents) == 1 {
 			documents[0].Source = remoteSource
+		}
+		if schemaValue != "" {
+			payload, err := structured.Extract(schemaValue, documents)
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			rendered, err := structured.Render(payload, string(outputFormat))
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			destination, err := deliverRaw(rendered, *outputPath, *stdoutFlag, clipboardAdapter, stdout)
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			statusWriter := stdout
+			if *stdoutFlag {
+				statusWriter = stderr
+			}
+			fmt.Fprintf(statusWriter, "✓ Extracted %s data from %d document(s) → %s\n", schemaValue, len(documents), destination)
+			return 0
 		}
 		destination, err := deliverDocuments(documents, outputFormat, *chunkSize, *outputPath, *stdoutFlag, *richFlag, clipboardAdapter, stdout)
 		if err != nil {
@@ -844,6 +896,8 @@ func showHelp() {
 	fmt.Println("    clip --index ./documents")
 	fmt.Println("    clip --search \"payment terms\"")
 	fmt.Println("    clip --search \"quarterly revenue\" --format json --stdout")
+	fmt.Println("    clip --schema invoice --format json invoice.pdf")
+	fmt.Println("    clip --tables --format csv statement.pdf")
 	fmt.Println("    clip --format jsonl --chunks 1200 --stdout handbook.pdf")
 	fmt.Println("    clip --recursive --output knowledge.md ./documents")
 	fmt.Println()
@@ -887,7 +941,9 @@ func showHelp() {
 	fmt.Println("  --search <query>    Search the local document index")
 	fmt.Println("  --library <file>    Select a local index file")
 	fmt.Println("  --limit <count>     Limit search results (default 20)")
-	fmt.Println("  --format <format>   text, markdown, json, or jsonl")
+	fmt.Println("  --schema <name>     Extract invoice, receipt, form, or table data")
+	fmt.Println("  --tables            Extract tabular rows (alias for --schema table)")
+	fmt.Println("  --format <format>   text, markdown, json, jsonl, or csv")
 	fmt.Println("  --chunks <size>     Create AI-ready chunks")
 	fmt.Println("  --output <file>     Write to a file instead of clipboard")
 	fmt.Println("  --stdout            Print extracted content")
@@ -952,6 +1008,23 @@ func deliverDocuments(
 	return "clipboard", nil
 }
 
+func deliverRaw(rendered, outputPath string, stdoutFlag bool, clipboardAdapter *realClipboard, stdout io.Writer) (string, error) {
+	if outputPath != "" {
+		if err := os.WriteFile(outputPath, []byte(rendered), 0600); err != nil {
+			return "", fmt.Errorf("write output: %w", err)
+		}
+		return outputPath, nil
+	}
+	if stdoutFlag {
+		fmt.Fprintln(stdout, rendered)
+		return "stdout", nil
+	}
+	if err := clipboardAdapter.Copy(rendered); err != nil {
+		return "", fmt.Errorf("failed to copy to clipboard: %w", err)
+	}
+	return "clipboard", nil
+}
+
 func batchFiles(root string, recursive bool) ([]string, error) {
 	const maxBatchFiles = 1000
 	var paths []string
@@ -1006,7 +1079,7 @@ func validateOCRLanguage(language string) error {
 }
 
 func completionScript(shell string) (string, error) {
-	flags := "--help --version --list --inspect --ocr-status --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --layout --format --chunks --output --stdout --recursive --lang --completion"
+	flags := "--help --version --list --inspect --ocr-status --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
 	switch strings.ToLower(shell) {
 	case "bash":
 		return "_clip() { COMPREPLY=( $(compgen -W '" + flags + "' -- \"${COMP_WORDS[COMP_CWORD]}\") ); }\ncomplete -F _clip clip\n", nil
