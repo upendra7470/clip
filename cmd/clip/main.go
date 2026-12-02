@@ -21,6 +21,7 @@ import (
 	"github.com/upendra7470/clip/internal/clipboardocr"
 	"github.com/upendra7470/clip/internal/detect"
 	"github.com/upendra7470/clip/internal/filetype"
+	"github.com/upendra7470/clip/internal/intelligence"
 	clipLayout "github.com/upendra7470/clip/internal/layout"
 	"github.com/upendra7470/clip/internal/modelpacks"
 	clipoutput "github.com/upendra7470/clip/internal/output"
@@ -106,6 +107,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	outputDirFlag := flagSet.String("output-dir", "", "Destination directory for folder automation")
 	onceFlag := flagSet.Bool("once", false, "Run one folder automation pass and exit")
 	intervalFlag := flagSet.Duration("interval", 2*time.Second, "Folder watch scan interval")
+	summarizeFlag := flagSet.Bool("summarize", false, "Create a cited offline summary")
+	askFlag := flagSet.String("ask", "", "Find cited evidence for a question")
+	compareFlag := flagSet.String("compare", "", "Compare the input with another document")
+	sentencesFlag := flagSet.Int("sentences", 5, "Maximum summary sentences or evidence results")
 	err := flagSet.Parse(args)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error parsing flags: %v\n", err)
@@ -297,6 +302,42 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if *chunkSize < 0 {
 		fmt.Fprintln(stderr, "Error: --chunks must be zero or greater")
 		return 1
+	}
+	intelligenceCommands := 0
+	if *summarizeFlag {
+		intelligenceCommands++
+	}
+	if strings.TrimSpace(*askFlag) != "" {
+		intelligenceCommands++
+	}
+	if strings.TrimSpace(*compareFlag) != "" {
+		intelligenceCommands++
+	}
+	if intelligenceCommands > 1 {
+		fmt.Fprintln(stderr, "Error: choose only one of --summarize, --ask, or --compare")
+		return 1
+	}
+	if *sentencesFlag < 1 || *sentencesFlag > 50 {
+		fmt.Fprintln(stderr, "Error: --sentences must be between 1 and 50")
+		return 1
+	}
+	if intelligenceCommands == 0 && *sentencesFlag != 5 {
+		fmt.Fprintln(stderr, "Error: --sentences requires --summarize or --ask")
+		return 1
+	}
+	if intelligenceCommands > 0 {
+		if schemaValue != "" || *tablesFlag || *autoFlag || *clipboardFlag || *watchFlag || *screenFlag || *searchableFlag || *listFlag || *inspectFlag || *indexFlag || *searchFlag != "" || *watchFolderFlag != "" {
+			fmt.Fprintln(stderr, "Error: document intelligence requires file or directory input and cannot be combined with other analysis modes")
+			return 1
+		}
+		if *richFlag || *chunkSize > 0 {
+			fmt.Fprintln(stderr, "Error: document intelligence does not support --rich or --chunks")
+			return 1
+		}
+		if *compareFlag != "" && *recursiveFlag {
+			fmt.Fprintln(stderr, "Error: --compare accepts two files and does not support --recursive")
+			return 1
+		}
 	}
 	if *limitFlag <= 0 || *limitFlag > 1000 {
 		fmt.Fprintln(stderr, "Error: --limit must be between 1 and 1000")
@@ -956,7 +997,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
-	v2Mode := schemaValue != "" || *autoFlag || *smartFlag || *enhanceFlag || *imageFlag || *pdfFlag || *richFlag || *layoutFlag != "auto" || *formatFlag != "text" || *chunkSize > 0 || *outputPath != "" || *stdoutFlag || *recursiveFlag || *languageFlag != "auto" || info.IsDir()
+	v2Mode := intelligenceCommands > 0 || schemaValue != "" || *autoFlag || *smartFlag || *enhanceFlag || *imageFlag || *pdfFlag || *richFlag || *layoutFlag != "auto" || *formatFlag != "text" || *chunkSize > 0 || *outputPath != "" || *stdoutFlag || *recursiveFlag || *languageFlag != "auto" || info.IsDir()
 	if v2Mode {
 		paths := []string{resolvedPath}
 		if info.IsDir() {
@@ -974,6 +1015,60 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 		if remoteSource != "" && len(documents) == 1 {
 			documents[0].Source = remoteSource
+		}
+		if intelligenceCommands > 0 {
+			var result intelligence.Result
+			switch {
+			case *summarizeFlag:
+				result, err = intelligence.Summarize(documents, *sentencesFlag)
+			case strings.TrimSpace(*askFlag) != "":
+				result, err = intelligence.Ask(documents, *askFlag, *sentencesFlag)
+			case strings.TrimSpace(*compareFlag) != "":
+				if info.IsDir() || len(documents) != 1 || rangeObj != nil {
+					fmt.Fprintln(stderr, "Error: --compare requires two complete document files")
+					return 1
+				}
+				otherPath, resolveErr := fileResolver.Resolve(ctx, *compareFlag)
+				if resolveErr != nil {
+					fmt.Fprintf(stderr, "Error: resolve comparison document: %v\n", resolveErr)
+					return 1
+				}
+				otherInfo, statErr := os.Stat(otherPath)
+				if statErr != nil || otherInfo.IsDir() {
+					fmt.Fprintln(stderr, "Error: --compare requires an accessible document file")
+					return 1
+				}
+				if otherInfo.Size() > security.MaxInputFileSize {
+					fmt.Fprintf(stderr, "Error: comparison file size %d bytes exceeds maximum allowed %d bytes\n", otherInfo.Size(), security.MaxInputFileSize)
+					return 1
+				}
+				otherDocuments, extractErr := extractDocuments(ctx, app, []string{otherPath}, nil, selection)
+				if extractErr != nil {
+					fmt.Fprintf(stderr, "Error: %v\n", extractErr)
+					return 1
+				}
+				result, err = intelligence.Compare(documents[0], otherDocuments[0])
+			}
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			rendered, renderErr := intelligence.Render(result, string(outputFormat))
+			if renderErr != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", renderErr)
+				return 1
+			}
+			destination, deliverErr := deliverRaw(rendered, *outputPath, *stdoutFlag, clipboardAdapter, stdout)
+			if deliverErr != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", deliverErr)
+				return 1
+			}
+			statusWriter := stdout
+			if *stdoutFlag {
+				statusWriter = stderr
+			}
+			fmt.Fprintf(statusWriter, "✓ Private %s analysis completed → %s\n", result.Mode, destination)
+			return 0
 		}
 		if schemaValue != "" {
 			payload, err := structured.Extract(schemaValue, documents)
@@ -1190,6 +1285,9 @@ func showHelp() {
 	fmt.Println("    clip --preset-save research --smart --enhance --format markdown")
 	fmt.Println("    clip --preset-run research report.pdf")
 	fmt.Println("    clip --watch-folder ./inbox --output-dir ./processed --once")
+	fmt.Println("    clip --summarize --sentences 5 --stdout report.pdf")
+	fmt.Println("    clip --ask \"When is payment due?\" --stdout contract.pdf")
+	fmt.Println("    clip --compare revised.pdf --format markdown --stdout original.pdf")
 	fmt.Println("    clip --format jsonl --chunks 1200 --stdout handbook.pdf")
 	fmt.Println("    clip --recursive --output knowledge.md ./documents")
 	fmt.Println()
@@ -1257,6 +1355,10 @@ func showHelp() {
 	fmt.Println("  --output-dir        Destination directory for folder automation")
 	fmt.Println("  --once              Run one folder pass and exit")
 	fmt.Println("  --interval          Folder scan interval (default 2s)")
+	fmt.Println("  --summarize         Create a cited extractive summary fully offline")
+	fmt.Println("  --ask <question>    Find and rank supporting evidence with citations")
+	fmt.Println("  --compare <file>    Compare two documents by private local analysis")
+	fmt.Println("  --sentences <count> Limit summary or evidence results (default 5)")
 	fmt.Println()
 	fmt.Println("OCR is built in and works offline; no external tools are required.")
 }
@@ -1504,7 +1606,7 @@ func validateOCRLanguage(language string) error {
 }
 
 func completionScript(shell string) (string, error) {
-	flags := "--help --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
+	flags := "--help --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --summarize --ask --compare --sentences --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
 	switch strings.ToLower(shell) {
 	case "bash":
 		return "_clip() { COMPREPLY=( $(compgen -W '" + flags + "' -- \"${COMP_WORDS[COMP_CWORD]}\") ); }\ncomplete -F _clip clip\n", nil

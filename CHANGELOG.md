@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Private document intelligence with cited offline summaries, evidence-ranked questions, and document comparison
+- Text, Markdown, JSON, JSONL, and CSV renderers for intelligence results, including source-line citations
+- Bounded, deterministic analysis that refuses unsupported questions instead of generating an answer
 - Allowlisted reusable workflow presets with save, list, run, and delete commands
 - Restart-safe folder automation with private journals, changed-file detection, stale-entry cleanup, failure retry, and graceful shutdown
 - Deterministic private automation outputs plus `--once` and bounded scan-interval controls
