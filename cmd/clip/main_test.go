@@ -176,6 +176,32 @@ func TestCompletionScript(t *testing.T) {
 	if !bytes.Contains([]byte(script), []byte("--enhance")) {
 		t.Fatalf("completion missing v2.7 options: %s", script)
 	}
+	if !bytes.Contains([]byte(script), []byte("--index")) || !bytes.Contains([]byte(script), []byte("--search")) {
+		t.Fatalf("completion missing v2.8 options: %s", script)
+	}
+}
+
+func TestLocalIndexAndSearchWorkflow(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "contract.txt"), []byte("Payment terms are thirty days after invoice."), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "report.md"), []byte("Quarterly revenue increased."), 0600); err != nil {
+		t.Fatal(err)
+	}
+	library := filepath.Join(t.TempDir(), "library.json")
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"--index", "--library", library, root}, &stdout, &stderr); code != 0 {
+		t.Fatalf("index code = %d, stderr = %q", code, stderr.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := Run([]string{"--search", "payment terms", "--library", library, "--format", "json"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("search code = %d, stderr = %q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "contract.txt") || strings.Contains(stdout.String(), "report.md") {
+		t.Fatalf("search output = %q", stdout.String())
+	}
 }
 
 func TestExplicitPDFRejectsNonPDF(t *testing.T) {

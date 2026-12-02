@@ -29,7 +29,7 @@ $ clip report.pdf 5-10
 Clip detects the file type automatically, understands document-specific ranges, and performs OCR locally. Your files and extracted text never leave your computer.
 
 > [!IMPORTANT]
-> The latest stable release is **v2.0.0**. The next capabilities are being reviewed in the [v2.1–v2.7 pull requests](#roadmap). Commands marked **Upcoming** below become available after those releases are merged and published.
+> The latest stable release is **v2.0.0**. The next capabilities are being reviewed in the [v2.1–v2.8 pull requests](#roadmap). Commands marked **Upcoming** below become available after those releases are merged and published.
 
 ## Why Clip
 
@@ -131,7 +131,7 @@ Ranges use the natural unit for each format:
 | `--version` | Print the installed Clip version |
 | `--help` | Display CLI help |
 
-### Upcoming v2.1–v2.7
+### Upcoming v2.1–v2.8
 
 | Option | Purpose | Planned release |
 |---|---|---|
@@ -145,6 +145,8 @@ Ranges use the natural unit for each format:
 | `--clipboard` | OCR the image currently on the clipboard once | v2.5 |
 | `--auto` | Detect and process a clipboard image, local path, public HTTPS document, or text | v2.6 |
 | `--enhance` | Run adaptive, multi-pass OCR for difficult, rotated, skewed, or low-contrast scans | v2.7 |
+| `--index <directory>` | Build or incrementally update a private local document index | v2.8 |
+| `--search <query>` | Search indexed documents with ranked snippets | v2.8 |
 
 Preview examples from the open release pull requests:
 
@@ -164,6 +166,9 @@ clip --auto
 clip --auto --smart --format jsonl --chunks 1200 --stdout
 clip --enhance difficult-scan.png
 clip --screen --enhance --layout exact
+clip --index ./documents
+clip --search "payment terms"
+clip --search "quarterly revenue" --format json
 ```
 
 `--make-searchable` defaults to `<name>.searchable.pdf`, skips pages that already contain native text, and never overwrites an existing output file.
@@ -319,6 +324,27 @@ Clip produces contrast-normalized and automatically binarized candidates, handle
 
 Enhancement works with image files, scanned PDFs, screen capture, one-shot clipboard OCR, clipboard watch, searchable-PDF creation, and universal input. Processing stays local and temporary candidates are deleted after each operation.
 
+## Local Document Search
+
+Upcoming in v2.8, Clip can turn a directory into a private, offline-searchable library:
+
+```sh
+clip --index ./documents
+clip --search "payment terms"
+```
+
+Indexing recursively extracts every supported document and OCR image using the same hardened pipeline. Re-running the command reuses files whose size and modification time have not changed, extracts changed or new files, and removes deleted entries.
+
+```sh
+clip --index --smart --enhance ./research
+clip --search "quarterly revenue" --limit 5
+clip --search "invoice total" --format json
+clip --search "risk assessment" --format jsonl --output results.jsonl
+clip --search "contract" --library ./team-library.json
+```
+
+The default index lives in the operating system's user configuration directory with private permissions. Search requires every query term, boosts exact phrases, ranks repeated matches, and returns surrounding source text. Per-document and total-index limits prevent a document collection from exhausting memory or disk.
+
 ## Roadmap
 
 The next releases are intentionally kept as focused, independently reviewable pull requests:
@@ -332,8 +358,9 @@ The next releases are intentionally kept as focused, independently reviewable pu
 | v2.5 | Instant one-shot clipboard OCR | [#21](https://github.com/upendra7470/clip/pull/21) |
 | v2.6 | Universal, security-hardened clipboard input | [#22](https://github.com/upendra7470/clip/pull/22) |
 | v2.7 | Adaptive multi-pass OCR intelligence | [#23](https://github.com/upendra7470/clip/pull/23) |
+| v2.8 | Private local document indexing and search | [#24](https://github.com/upendra7470/clip/pull/24) |
 
-These changes are stacked and should be merged in version order. See the [v2 specification](docs/V2.md), [v2.1 design](docs/V2.1.md), [v2.2 design](docs/V2.2.md), [v2.4 design](docs/V2.4.md), [v2.5 design](docs/V2.5.md), [v2.6 design](docs/V2.6.md), [v2.7 design](docs/V2.7.md), and [changelog](CHANGELOG.md) for details.
+These changes are stacked and should be merged in version order. See the versioned design documents in [`docs/`](docs/), including the [v2.8 search design](docs/V2.8.md), and the [changelog](CHANGELOG.md) for details.
 
 ## Build and contribute
 
