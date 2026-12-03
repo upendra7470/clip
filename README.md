@@ -161,6 +161,8 @@ Ranges use the natural unit for each format:
 | `--sensitive` | Report sensitive values using masked previews and source lines | v3.1 |
 | `--redact` | Replace selected sensitive values in extracted content | v3.1 |
 | `--sensitive-types <list>` | Select card, email, IP, or phone detection | v3.1 |
+| `--manifest <file>` | Write a private, verifiable SHA-256 extraction receipt | v3.2 |
+| `--verify-manifest <file>` | Detect changed or missing manifest inputs and outputs | v3.2 |
 
 Preview examples from the open release pull requests:
 
@@ -191,6 +193,8 @@ clip --ask "When is payment due?" --format json --stdout contract.pdf
 clip --compare revised.pdf --format markdown --stdout original.pdf
 clip --sensitive --format json --stdout customer-list.xlsx
 clip --redact --sensitive-types email,phone --output safe.txt notes.pdf
+clip --output report.md --manifest report.clip.json report.pdf
+clip --verify-manifest report.clip.json
 clip --model-install ./trusted-devanagari-pack
 clip --model-use devanagari
 clip --lang hi --enhance scan.png
@@ -457,8 +461,9 @@ The next releases are intentionally kept as focused, independently reviewable pu
 | v2.11 | Safe presets and restartable folder automation | [#27](https://github.com/upendra7470/clip/pull/27) |
 | v3.0 | Cited, private document intelligence | [#28](https://github.com/upendra7470/clip/pull/28) |
 | v3.1 | Sensitive-data detection and local redaction | [#29](https://github.com/upendra7470/clip/pull/29) |
+| v3.2 | Verifiable extraction manifests | [#30](https://github.com/upendra7470/clip/pull/30) |
 
-These changes are stacked and should be merged in version order. See the versioned design documents in [`docs/`](docs/), including the [v3.1 sensitive-data design](docs/V3.1.md), and the [changelog](CHANGELOG.md) for details.
+These changes are stacked and should be merged in version order. See the versioned design documents in [`docs/`](docs/), including the [v3.2 manifest design](docs/V3.2.md), and the [changelog](CHANGELOG.md) for details.
 
 ## Build and contribute
 

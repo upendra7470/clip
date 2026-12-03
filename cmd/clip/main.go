@@ -26,6 +26,7 @@ import (
 	"github.com/upendra7470/clip/internal/modelpacks"
 	clipoutput "github.com/upendra7470/clip/internal/output"
 	"github.com/upendra7470/clip/internal/parser"
+	"github.com/upendra7470/clip/internal/provenance"
 	"github.com/upendra7470/clip/internal/registry"
 	"github.com/upendra7470/clip/internal/remoteinput"
 	"github.com/upendra7470/clip/internal/resolver"
@@ -115,6 +116,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	sensitiveFlag := flagSet.Bool("sensitive", false, "Report common sensitive values without exposing them")
 	redactFlag := flagSet.Bool("redact", false, "Redact common sensitive values from extracted text")
 	sensitiveTypesFlag := flagSet.String("sensitive-types", "all", "Sensitive types: card,email,ip,phone, or all")
+	manifestFlag := flagSet.String("manifest", "", "Write a verifiable extraction manifest")
+	verifyManifestFlag := flagSet.String("verify-manifest", "", "Verify inputs and output recorded in a manifest")
 	err := flagSet.Parse(args)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error parsing flags: %v\n", err)
@@ -131,6 +134,26 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	// Show version if requested
 	if *versionFlag {
 		fmt.Fprintf(stdout, "clip v%s\n", version)
+		return 0
+	}
+	if *verifyManifestFlag != "" {
+		if flagSet.NFlag() != 1 || len(flagSet.Args()) != 0 {
+			fmt.Fprintln(stderr, "Error: --verify-manifest must be used by itself")
+			return 1
+		}
+		result, verifyErr := provenance.Verify(*verifyManifestFlag)
+		if verifyErr != nil {
+			fmt.Fprintf(stderr, "Error: %v\n", verifyErr)
+			return 1
+		}
+		if !result.Valid {
+			fmt.Fprintf(stderr, "✗ Manifest verification failed (%d item(s) checked)\n", result.Checked)
+			for _, problem := range result.Problems {
+				fmt.Fprintf(stderr, "  - %s\n", problem)
+			}
+			return 1
+		}
+		fmt.Fprintf(stdout, "✓ Manifest valid (%d item(s) checked)\n", result.Checked)
 		return 0
 	}
 
@@ -369,6 +392,24 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if *redactFlag && (*autoFlag || *clipboardFlag || *watchFlag || *screenFlag || *searchableFlag || *listFlag || *inspectFlag || *indexFlag || *searchFlag != "" || *watchFolderFlag != "") {
 		fmt.Fprintln(stderr, "Error: --redact currently requires file or directory input")
 		return 1
+	}
+	if *manifestFlag != "" {
+		if *autoFlag || *clipboardFlag || *watchFlag || *screenFlag || *searchableFlag || *listFlag || *inspectFlag || *indexFlag || *searchFlag != "" || *watchFolderFlag != "" {
+			fmt.Fprintln(stderr, "Error: --manifest requires file or directory extraction")
+			return 1
+		}
+		if *richFlag {
+			fmt.Fprintln(stderr, "Error: --manifest does not support --rich output")
+			return 1
+		}
+		if *outputPath != "" {
+			manifestPath, manifestErr := filepath.Abs(*manifestFlag)
+			outputFile, outputErr := filepath.Abs(*outputPath)
+			if manifestErr == nil && outputErr == nil && filepath.Clean(manifestPath) == filepath.Clean(outputFile) {
+				fmt.Fprintln(stderr, "Error: --manifest and --output must use different files")
+				return 1
+			}
+		}
 	}
 	if *limitFlag <= 0 || *limitFlag > 1000 {
 		fmt.Fprintln(stderr, "Error: --limit must be between 1 and 1000")
@@ -1028,7 +1069,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
-	v2Mode := *sensitiveFlag || *redactFlag || intelligenceCommands > 0 || schemaValue != "" || *autoFlag || *smartFlag || *enhanceFlag || *imageFlag || *pdfFlag || *richFlag || *layoutFlag != "auto" || *formatFlag != "text" || *chunkSize > 0 || *outputPath != "" || *stdoutFlag || *recursiveFlag || *languageFlag != "auto" || info.IsDir()
+	v2Mode := *manifestFlag != "" || *sensitiveFlag || *redactFlag || intelligenceCommands > 0 || schemaValue != "" || *autoFlag || *smartFlag || *enhanceFlag || *imageFlag || *pdfFlag || *richFlag || *layoutFlag != "auto" || *formatFlag != "text" || *chunkSize > 0 || *outputPath != "" || *stdoutFlag || *recursiveFlag || *languageFlag != "auto" || info.IsDir()
 	if v2Mode {
 		paths := []string{resolvedPath}
 		if info.IsDir() {
@@ -1047,6 +1088,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		if remoteSource != "" && len(documents) == 1 {
 			documents[0].Source = remoteSource
 		}
+		manifestDocuments := append([]clipoutput.Document(nil), documents...)
 		redactionCount := 0
 		if *redactFlag {
 			var report sensitive.Report
@@ -1068,6 +1110,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			statusWriter := stdout
 			if *stdoutFlag {
 				statusWriter = stderr
+			}
+			if manifestErr := writeExtractionManifest(*manifestFlag, manifestDocuments, rendered, destination, manifestOptions(outputFormat, *layoutFlag, *languageFlag, "sensitive", *smartFlag, *enhanceFlag, *redactFlag)); manifestErr != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", manifestErr)
+				return 1
+			}
+			if *manifestFlag != "" {
+				fmt.Fprintf(statusWriter, "✓ Manifest written → %s\n", *manifestFlag)
 			}
 			fmt.Fprintf(statusWriter, "✓ Sensitive-data scan found %d item(s) → %s\n", report.Count, destination)
 			return 0
@@ -1103,6 +1152,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 					fmt.Fprintf(stderr, "Error: %v\n", extractErr)
 					return 1
 				}
+				if *redactFlag {
+					var otherReport sensitive.Report
+					otherDocuments, otherReport = sensitive.Redact(otherDocuments, sensitiveTypes)
+					redactionCount += otherReport.Count
+				}
+				manifestDocuments = append(manifestDocuments, otherDocuments...)
 				result, err = intelligence.Compare(documents[0], otherDocuments[0])
 			}
 			if err != nil {
@@ -1122,6 +1177,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			statusWriter := stdout
 			if *stdoutFlag {
 				statusWriter = stderr
+			}
+			if manifestErr := writeExtractionManifest(*manifestFlag, manifestDocuments, rendered, destination, manifestOptions(outputFormat, *layoutFlag, *languageFlag, result.Mode, *smartFlag, *enhanceFlag, *redactFlag)); manifestErr != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", manifestErr)
+				return 1
+			}
+			if *manifestFlag != "" {
+				fmt.Fprintf(statusWriter, "✓ Manifest written → %s\n", *manifestFlag)
 			}
 			if *redactFlag {
 				fmt.Fprintf(statusWriter, "✓ Redacted %d sensitive item(s)\n", redactionCount)
@@ -1149,6 +1211,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			if *stdoutFlag {
 				statusWriter = stderr
 			}
+			if manifestErr := writeExtractionManifest(*manifestFlag, manifestDocuments, rendered, destination, manifestOptions(outputFormat, *layoutFlag, *languageFlag, "schema:"+schemaValue, *smartFlag, *enhanceFlag, *redactFlag)); manifestErr != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", manifestErr)
+				return 1
+			}
+			if *manifestFlag != "" {
+				fmt.Fprintf(statusWriter, "✓ Manifest written → %s\n", *manifestFlag)
+			}
 			if *redactFlag {
 				fmt.Fprintf(statusWriter, "✓ Redacted %d sensitive item(s)\n", redactionCount)
 			}
@@ -1163,6 +1232,18 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		statusWriter := stdout
 		if *stdoutFlag {
 			statusWriter = stderr
+		}
+		if *manifestFlag != "" {
+			rendered, renderErr := clipoutput.Render(documents, outputFormat, *chunkSize)
+			if renderErr != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", renderErr)
+				return 1
+			}
+			if manifestErr := writeExtractionManifest(*manifestFlag, manifestDocuments, rendered, destination, manifestOptions(outputFormat, *layoutFlag, *languageFlag, "extract", *smartFlag, *enhanceFlag, *redactFlag)); manifestErr != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", manifestErr)
+				return 1
+			}
+			fmt.Fprintf(statusWriter, "✓ Manifest written → %s\n", *manifestFlag)
 		}
 		if *redactFlag {
 			fmt.Fprintf(statusWriter, "✓ Redacted %d sensitive item(s)\n", redactionCount)
@@ -1355,6 +1436,8 @@ func showHelp() {
 	fmt.Println("    clip --compare revised.pdf --format markdown --stdout original.pdf")
 	fmt.Println("    clip --sensitive --format json --stdout customer-list.xlsx")
 	fmt.Println("    clip --redact --sensitive-types email,phone --output safe.txt notes.pdf")
+	fmt.Println("    clip --output report.md --manifest report.clip.json report.pdf")
+	fmt.Println("    clip --verify-manifest report.clip.json")
 	fmt.Println("    clip --format jsonl --chunks 1200 --stdout handbook.pdf")
 	fmt.Println("    clip --recursive --output knowledge.md ./documents")
 	fmt.Println()
@@ -1429,6 +1512,8 @@ func showHelp() {
 	fmt.Println("  --sensitive         Report sensitive values using masked previews")
 	fmt.Println("  --redact            Replace sensitive values in extracted content")
 	fmt.Println("  --sensitive-types   card,email,ip,phone, or all (default all)")
+	fmt.Println("  --manifest <file>   Write hashes and extraction options to a receipt")
+	fmt.Println("  --verify-manifest   Verify files recorded in an extraction receipt")
 	fmt.Println()
 	fmt.Println("OCR is built in and works offline; no external tools are required.")
 }
@@ -1447,6 +1532,33 @@ func extractDocuments(ctx context.Context, app *application.Application, paths [
 		})
 	}
 	return documents, nil
+}
+
+func writeExtractionManifest(path string, documents []clipoutput.Document, rendered, destination string, options map[string]string) error {
+	if path == "" {
+		return nil
+	}
+	paths := make([]string, 0, len(documents))
+	for _, document := range documents {
+		paths = append(paths, document.Source)
+	}
+	manifest, err := provenance.Create(paths, rendered, destination, version, options)
+	if err != nil {
+		return err
+	}
+	return provenance.Write(path, manifest)
+}
+
+func manifestOptions(format clipoutput.Format, layout, language, mode string, smart, enhance, redact bool) map[string]string {
+	return map[string]string{
+		"enhance":  fmt.Sprint(enhance),
+		"format":   string(format),
+		"language": language,
+		"layout":   layout,
+		"mode":     mode,
+		"redact":   fmt.Sprint(redact),
+		"smart":    fmt.Sprint(smart),
+	}
 }
 
 func deliverDocuments(
@@ -1676,7 +1788,7 @@ func validateOCRLanguage(language string) error {
 }
 
 func completionScript(shell string) (string, error) {
-	flags := "--help --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --summarize --ask --compare --sentences --sensitive --redact --sensitive-types --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
+	flags := "--help --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --summarize --ask --compare --sentences --sensitive --redact --sensitive-types --manifest --verify-manifest --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
 	switch strings.ToLower(shell) {
 	case "bash":
 		return "_clip() { COMPREPLY=( $(compgen -W '" + flags + "' -- \"${COMP_WORDS[COMP_CWORD]}\") ); }\ncomplete -F _clip clip\n", nil
