@@ -72,6 +72,16 @@ func TestChunkTextDoesNotSplitUnicode(t *testing.T) {
 	}
 }
 
+func TestRenderCSVQuotesDocumentText(t *testing.T) {
+	rendered, err := Render([]Document{{Source: "notes.txt", Type: "txt", Text: "hello, world\nnext"}}, CSV, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(rendered, `"hello, world`) || !strings.Contains(rendered, "source,type,text") {
+		t.Fatalf("CSV = %q", rendered)
+	}
+}
+
 func utf8Valid(value string) bool {
 	return strings.ToValidUTF8(value, "") == value
 }

@@ -2,6 +2,7 @@ package output
 
 import (
 	"bytes"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -20,6 +21,7 @@ const (
 	Markdown Format = "markdown"
 	JSON     Format = "json"
 	JSONL    Format = "jsonl"
+	CSV      Format = "csv"
 )
 
 type Document struct {
@@ -42,10 +44,10 @@ type payload struct {
 
 func ParseFormat(value string) (Format, error) {
 	switch Format(strings.ToLower(value)) {
-	case Text, Markdown, JSON, JSONL:
+	case Text, Markdown, JSON, JSONL, CSV:
 		return Format(strings.ToLower(value)), nil
 	default:
-		return "", fmt.Errorf("unsupported output format %q (use text, markdown, json, or jsonl)", value)
+		return "", fmt.Errorf("unsupported output format %q (use text, markdown, json, jsonl, or csv)", value)
 	}
 }
 
@@ -70,9 +72,40 @@ func Render(documents []Document, format Format, chunkSize int) (string, error) 
 		return string(encoded), err
 	case JSONL:
 		return renderJSONL(documents, chunks, chunkSize)
+	case CSV:
+		return renderCSV(documents, chunks, chunkSize)
 	default:
 		return "", fmt.Errorf("unsupported output format %q", format)
 	}
+}
+
+func renderCSV(documents []Document, chunks []Chunk, chunkSize int) (string, error) {
+	var output bytes.Buffer
+	writer := csv.NewWriter(&output)
+	if chunkSize > 0 {
+		if err := writer.Write([]string{"source", "chunk", "text"}); err != nil {
+			return "", err
+		}
+		for _, chunk := range chunks {
+			if err := writer.Write([]string{chunk.Source, fmt.Sprint(chunk.Index), chunk.Text}); err != nil {
+				return "", err
+			}
+		}
+	} else {
+		if err := writer.Write([]string{"source", "type", "text"}); err != nil {
+			return "", err
+		}
+		for _, document := range documents {
+			if err := writer.Write([]string{document.Source, document.Type, document.Text}); err != nil {
+				return "", err
+			}
+		}
+	}
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(output.String(), "\n"), nil
 }
 
 // RenderHTML converts the structure-preserving Markdown representation to a

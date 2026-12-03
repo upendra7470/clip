@@ -29,7 +29,7 @@ $ clip report.pdf 5-10
 Clip detects the file type automatically, understands document-specific ranges, and performs OCR locally. Your files and extracted text never leave your computer.
 
 > [!IMPORTANT]
-> The latest stable release is **v2.0.0**. The next capabilities are being reviewed in the [v2.1–v2.8 pull requests](#roadmap). Commands marked **Upcoming** below become available after those releases are merged and published.
+> The latest stable release is **v2.0.0**. The next capabilities are being reviewed in the [v2.1–v2.9 pull requests](#roadmap). Commands marked **Upcoming** below become available after those releases are merged and published.
 
 ## Why Clip
 
@@ -119,7 +119,7 @@ Ranges use the natural unit for each format:
 | Option | Purpose |
 |---|---|
 | `--smart` | Improve OCR input and produce structure-preserving Markdown |
-| `--format text\|markdown\|json\|jsonl` | Select the output representation |
+| `--format text\|markdown\|json\|jsonl\|csv` | Select the output representation |
 | `--chunks N` | Split output into Unicode-safe chunks of approximately `N` characters |
 | `--output <file>` | Write extracted content to a file instead of the clipboard |
 | `--stdout` | Write extracted content to standard output |
@@ -131,7 +131,7 @@ Ranges use the natural unit for each format:
 | `--version` | Print the installed Clip version |
 | `--help` | Display CLI help |
 
-### Upcoming v2.1–v2.8
+### Upcoming v2.1–v2.9
 
 | Option | Purpose | Planned release |
 |---|---|---|
@@ -147,6 +147,8 @@ Ranges use the natural unit for each format:
 | `--enhance` | Run adaptive, multi-pass OCR for difficult, rotated, skewed, or low-contrast scans | v2.7 |
 | `--index <directory>` | Build or incrementally update a private local document index | v2.8 |
 | `--search <query>` | Search indexed documents with ranked snippets | v2.8 |
+| `--schema invoice\|receipt\|form\|table` | Extract deterministic structured data with confidence metadata | v2.9 |
+| `--tables` | Extract consistent tabular rows (alias for `--schema table`) | v2.9 |
 
 Preview examples from the open release pull requests:
 
@@ -169,6 +171,8 @@ clip --screen --enhance --layout exact
 clip --index ./documents
 clip --search "payment terms"
 clip --search "quarterly revenue" --format json
+clip --schema invoice --format json invoice.pdf
+clip --tables --format csv statement.pdf
 ```
 
 `--make-searchable` defaults to `<name>.searchable.pdf`, skips pages that already contain native text, and never overwrites an existing output file.
@@ -345,6 +349,21 @@ clip --search "contract" --library ./team-library.json
 
 The default index lives in the operating system's user configuration directory with private permissions. Search requires every query term, boosts exact phrases, ranks repeated matches, and returns surrounding source text. Per-document and total-index limits prevent a document collection from exhausting memory or disk.
 
+## Structured Data Extraction
+
+Upcoming in v2.9, Clip turns common business documents into deterministic, machine-readable records:
+
+```sh
+clip --schema invoice --format json invoice.pdf
+clip --schema receipt --format json receipt.jpg
+clip --schema form --format jsonl application.pdf
+clip --tables --format csv statement.pdf
+```
+
+Invoice extraction recognizes numbers, dates, purchase orders, subtotals, taxes, totals, and a vendor candidate. Receipt extraction identifies merchant, transaction metadata, totals, taxes, and payment method. Form extraction converts labeled lines into normalized fields without dropping duplicate labels. Table extraction keeps consistent rows and columns and rejects separator or malformed rows.
+
+Each field includes its confidence and source line. JSON and JSONL preserve nested structure; CSV emits normalized field or cell records; text and Markdown remain human-readable. Structured extraction is deterministic and local—there is no generative model inventing missing values.
+
 ## Roadmap
 
 The next releases are intentionally kept as focused, independently reviewable pull requests:
@@ -359,8 +378,9 @@ The next releases are intentionally kept as focused, independently reviewable pu
 | v2.6 | Universal, security-hardened clipboard input | [#22](https://github.com/upendra7470/clip/pull/22) |
 | v2.7 | Adaptive multi-pass OCR intelligence | [#23](https://github.com/upendra7470/clip/pull/23) |
 | v2.8 | Private local document indexing and search | [#24](https://github.com/upendra7470/clip/pull/24) |
+| v2.9 | Deterministic invoices, receipts, forms, and tables | [#25](https://github.com/upendra7470/clip/pull/25) |
 
-These changes are stacked and should be merged in version order. See the versioned design documents in [`docs/`](docs/), including the [v2.8 search design](docs/V2.8.md), and the [changelog](CHANGELOG.md) for details.
+These changes are stacked and should be merged in version order. See the versioned design documents in [`docs/`](docs/), including the [v2.9 structured extraction design](docs/V2.9.md), and the [changelog](CHANGELOG.md) for details.
 
 ## Build and contribute
 

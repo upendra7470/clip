@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Deterministic invoice, receipt, form, and table extraction with `--schema` and `--tables`
+- Field-level confidence and source-line metadata plus lossless duplicate form-key handling
+- CSV output for structured fields, table cells, ordinary documents, and AI-ready chunks
 - Private local document indexing with incremental reuse, stale-entry removal, and bounded extracted text
 - Ranked offline search with phrase boosting, source snippets, result limits, and text, Markdown, JSON, or JSONL output
 - Custom local search libraries through `--library`, alongside a private operating-system default index

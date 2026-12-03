@@ -179,6 +179,9 @@ func TestCompletionScript(t *testing.T) {
 	if !bytes.Contains([]byte(script), []byte("--index")) || !bytes.Contains([]byte(script), []byte("--search")) {
 		t.Fatalf("completion missing v2.8 options: %s", script)
 	}
+	if !bytes.Contains([]byte(script), []byte("--schema")) || !bytes.Contains([]byte(script), []byte("--tables")) {
+		t.Fatalf("completion missing v2.9 options: %s", script)
+	}
 }
 
 func TestLocalIndexAndSearchWorkflow(t *testing.T) {
@@ -201,6 +204,34 @@ func TestLocalIndexAndSearchWorkflow(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "contract.txt") || strings.Contains(stdout.String(), "report.md") {
 		t.Fatalf("search output = %q", stdout.String())
+	}
+}
+
+func TestStructuredInvoiceWorkflow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "invoice.txt")
+	if err := os.WriteFile(path, []byte("Acme Ltd\nInvoice Number: INV-77\nTotal: $42.00"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"--schema", "invoice", "--format", "json", "--stdout", path}, &stdout, &stderr); code != 0 {
+		t.Fatalf("Run() code = %d, stderr = %q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), `"invoice_number"`) || !strings.Contains(stdout.String(), "INV-77") || !strings.Contains(stdout.String(), "$42.00") {
+		t.Fatalf("stdout = %q", stdout.String())
+	}
+}
+
+func TestStructuredTableCSVWorkflow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "table.txt")
+	if err := os.WriteFile(path, []byte("Item  Qty  Price\nPen  2  3.00\nBook  1  9.00"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"--tables", "--format", "csv", "--stdout", path}, &stdout, &stderr); code != 0 {
+		t.Fatalf("Run() code = %d, stderr = %q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "Pen") || !strings.Contains(stdout.String(), "Book") {
+		t.Fatalf("stdout = %q", stdout.String())
 	}
 }
 
