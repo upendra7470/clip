@@ -192,6 +192,33 @@ func TestCompletionScript(t *testing.T) {
 	if !bytes.Contains([]byte(script), []byte("--summarize")) || !bytes.Contains([]byte(script), []byte("--ask")) || !bytes.Contains([]byte(script), []byte("--compare")) {
 		t.Fatalf("completion missing v3.0 options: %s", script)
 	}
+	if !bytes.Contains([]byte(script), []byte("--sensitive")) || !bytes.Contains([]byte(script), []byte("--redact")) {
+		t.Fatalf("completion missing v3.1 options: %s", script)
+	}
+}
+
+func TestSensitiveScanAndRedaction(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "contact.txt")
+	if err := os.WriteFile(path, []byte("Email alice@example.com or call 212-555-0199."), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"--sensitive", "--format", "json", "--stdout", path}, &stdout, &stderr); code != 0 {
+		t.Fatalf("scan code = %d, stderr = %q", code, stderr.String())
+	}
+	if strings.Contains(stdout.String(), "alice@example.com") || !strings.Contains(stdout.String(), `"count": 2`) {
+		t.Fatalf("unsafe or incomplete scan output: %q", stdout.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := Run([]string{"--redact", "--sensitive-types", "email", "--stdout", path}, &stdout, &stderr); code != 0 {
+		t.Fatalf("redact code = %d, stderr = %q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "[REDACTED:EMAIL]") || !strings.Contains(stdout.String(), "212-555-0199") {
+		t.Fatalf("redacted output = %q", stdout.String())
+	}
 }
 
 func TestPrivateIntelligenceCommands(t *testing.T) {
