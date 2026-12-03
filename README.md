@@ -29,7 +29,7 @@ $ clip report.pdf 5-10
 Clip detects the file type automatically, understands document-specific ranges, and performs OCR locally. Your files and extracted text never leave your computer.
 
 > [!IMPORTANT]
-> The latest stable release is **v2.0.0**. The next capabilities are being reviewed in the [v2.1–v2.10 pull requests](#roadmap). Commands marked **Upcoming** below become available after those releases are merged and published.
+> The latest stable release is **v2.0.0**. The next capabilities are being reviewed in the [v2.1–v2.11 pull requests](#roadmap). Commands marked **Upcoming** below become available after those releases are merged and published.
 
 ## Why Clip
 
@@ -131,7 +131,7 @@ Ranges use the natural unit for each format:
 | `--version` | Print the installed Clip version |
 | `--help` | Display CLI help |
 
-### Upcoming v2.1–v2.10
+### Upcoming v2.1–v2.11
 
 | Option | Purpose | Planned release |
 |---|---|---|
@@ -151,6 +151,8 @@ Ranges use the natural unit for each format:
 | `--tables` | Extract consistent tabular rows (alias for `--schema table`) | v2.9 |
 | `--models` | List built-in and securely installed OCR model packs | v2.10 |
 | `--model-install\|--model-use\|--model-remove` | Manage checksum-verified optional OCR packs | v2.10 |
+| `--preset-save\|--preset-run\|--presets` | Save and apply reusable processing workflows | v2.11 |
+| `--watch-folder <directory>` | Process new or changed documents into a private output directory | v2.11 |
 
 Preview examples from the open release pull requests:
 
@@ -179,6 +181,9 @@ clip --models
 clip --model-install ./trusted-devanagari-pack
 clip --model-use devanagari
 clip --lang hi --enhance scan.png
+clip --preset-save research --smart --enhance --format markdown
+clip --preset-run research report.pdf
+clip --watch-folder ./inbox --output-dir ./processed
 ```
 
 `--make-searchable` defaults to `<name>.searchable.pdf`, skips pages that already contain native text, and never overwrites an existing output file.
@@ -385,6 +390,29 @@ Each pack is a local directory containing a strict manifest, a detection model, 
 
 `--lang <code>` selects a pack declaring that language. `--model-use <name>` chooses the pack used for automatic recognition, while `builtin-latin` always remains available and cannot be removed. Clip does not download community models silently; users explicitly obtain packs from a trusted publisher and install them locally.
 
+## Workflow Automation
+
+Upcoming in v2.11, frequently used pipelines can be named once and safely reused:
+
+```sh
+clip --preset-save research --smart --enhance --format markdown --stdout
+clip --preset-run research report.pdf
+clip --presets
+clip --preset-delete research
+```
+
+Presets store only an allowlisted set of processing options. They cannot embed output paths, model-management commands, watchers, arbitrary flags, or shell commands.
+
+Folder automation processes new and changed files into deterministic private outputs:
+
+```sh
+clip --watch-folder ./inbox --output-dir ./processed --format markdown
+clip --watch-folder ./receipts --output-dir ./data --schema receipt --format json
+clip --watch-folder ./incoming --output-dir ./processed --once
+```
+
+A private journal records source size and modification time after successful processing. Unchanged files are skipped across restarts; failed files remain eligible for retry; removed sources are cleared from the journal. The output directory must be outside the watched tree, preventing generated files from feeding back into the workflow.
+
 ## Roadmap
 
 The next releases are intentionally kept as focused, independently reviewable pull requests:
@@ -401,8 +429,9 @@ The next releases are intentionally kept as focused, independently reviewable pu
 | v2.8 | Private local document indexing and search | [#24](https://github.com/upendra7470/clip/pull/24) |
 | v2.9 | Deterministic invoices, receipts, forms, and tables | [#25](https://github.com/upendra7470/clip/pull/25) |
 | v2.10 | Checksum-verified multilingual OCR model packs | [#26](https://github.com/upendra7470/clip/pull/26) |
+| v2.11 | Safe presets and restartable folder automation | [#27](https://github.com/upendra7470/clip/pull/27) |
 
-These changes are stacked and should be merged in version order. See the versioned design documents in [`docs/`](docs/), including the [v2.10 model-pack design](docs/V2.10.md), and the [changelog](CHANGELOG.md) for details.
+These changes are stacked and should be merged in version order. See the versioned design documents in [`docs/`](docs/), including the [v2.11 automation design](docs/V2.11.md), and the [changelog](CHANGELOG.md) for details.
 
 ## Build and contribute
 

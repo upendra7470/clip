@@ -16,6 +16,7 @@ import (
 
 	"github.com/upendra7470/clip/internal/application"
 	"github.com/upendra7470/clip/internal/autoinput"
+	"github.com/upendra7470/clip/internal/automation"
 	"github.com/upendra7470/clip/internal/clipboard"
 	"github.com/upendra7470/clip/internal/clipboardocr"
 	"github.com/upendra7470/clip/internal/detect"
@@ -56,6 +57,7 @@ var version = "dev"
 
 var captureScreen = screencapture.Capture
 var readClipboardSnapshot = clipboard.ReadSnapshot
+var defaultPresetStore = automation.DefaultStore
 
 func Run(args []string, stdout, stderr io.Writer) int {
 	// Create a new FlagSet to avoid flag redefinition
@@ -96,11 +98,20 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	modelInstallFlag := flagSet.String("model-install", "", "Install a verified OCR model pack directory")
 	modelUseFlag := flagSet.String("model-use", "", "Activate an installed OCR model pack")
 	modelRemoveFlag := flagSet.String("model-remove", "", "Remove an installed OCR model pack")
+	presetsFlag := flagSet.Bool("presets", false, "List saved workflow presets")
+	presetSaveFlag := flagSet.String("preset-save", "", "Save the current processing options as a preset")
+	presetRunFlag := flagSet.String("preset-run", "", "Run a saved preset on the provided input")
+	presetDeleteFlag := flagSet.String("preset-delete", "", "Delete a saved workflow preset")
+	watchFolderFlag := flagSet.String("watch-folder", "", "Process new or changed documents in a folder")
+	outputDirFlag := flagSet.String("output-dir", "", "Destination directory for folder automation")
+	onceFlag := flagSet.Bool("once", false, "Run one folder automation pass and exit")
+	intervalFlag := flagSet.Duration("interval", 2*time.Second, "Folder watch scan interval")
 	err := flagSet.Parse(args)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error parsing flags: %v\n", err)
 		return 1
 	}
+	schemaValue := strings.ToLower(strings.TrimSpace(*schemaFlag))
 
 	// Show help if requested
 	if *helpFlag || *hFlag {
@@ -121,6 +132,100 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		fmt.Fprint(stdout, script)
+		return 0
+	}
+	presetCommands := 0
+	if *presetsFlag {
+		presetCommands++
+	}
+	if *presetSaveFlag != "" {
+		presetCommands++
+	}
+	if *presetRunFlag != "" {
+		presetCommands++
+	}
+	if *presetDeleteFlag != "" {
+		presetCommands++
+	}
+	if presetCommands > 1 {
+		fmt.Fprintln(stderr, "Error: choose only one preset command")
+		return 1
+	}
+	if presetCommands == 1 {
+		store, err := defaultPresetStore()
+		if err != nil {
+			fmt.Fprintf(stderr, "Error: %v\n", err)
+			return 1
+		}
+		switch {
+		case *presetsFlag:
+			if len(flagSet.Args()) != 0 {
+				fmt.Fprintln(stderr, "Error: --presets does not accept document inputs")
+				return 1
+			}
+			presets, err := store.List()
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			if len(presets) == 0 {
+				fmt.Fprintln(stdout, "No saved presets.")
+			} else {
+				for _, preset := range presets {
+					fmt.Fprintf(stdout, "%s  %s\n", preset.Name, strings.Join(preset.Args, " "))
+				}
+			}
+		case *presetSaveFlag != "":
+			if len(flagSet.Args()) != 0 {
+				fmt.Fprintln(stderr, "Error: --preset-save stores options and does not accept an input")
+				return 1
+			}
+			if schemaValue != "" {
+				if err := structured.ValidateSchema(schemaValue); err != nil {
+					fmt.Fprintf(stderr, "Error: %v\n", err)
+					return 1
+				}
+			}
+			if _, err := clipoutput.ParseFormat(*formatFlag); err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			if _, err := clipLayout.ParseMode(*layoutFlag); err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			if err := validateOCRLanguage(*languageFlag); err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			if *chunkSize < 0 {
+				fmt.Fprintln(stderr, "Error: --chunks must be zero or greater")
+				return 1
+			}
+			args := buildPresetArgs(*smartFlag, *enhanceFlag, *recursiveFlag, *stdoutFlag, *tablesFlag, *formatFlag, *chunkSize, *layoutFlag, *languageFlag, schemaValue)
+			if err := store.Save(*presetSaveFlag, args); err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "✓ Saved preset %s: %s\n", *presetSaveFlag, strings.Join(args, " "))
+		case *presetRunFlag != "":
+			preset, err := store.Load(*presetRunFlag)
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: load preset: %v\n", err)
+				return 1
+			}
+			return Run(append(append([]string(nil), preset.Args...), flagSet.Args()...), stdout, stderr)
+		case *presetDeleteFlag != "":
+			if len(flagSet.Args()) != 0 {
+				fmt.Fprintln(stderr, "Error: --preset-delete does not accept document inputs")
+				return 1
+			}
+			if err := store.Delete(*presetDeleteFlag); err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "✓ Deleted preset %s\n", *presetDeleteFlag)
+		}
 		return 0
 	}
 	modelCommands := 0
@@ -201,7 +306,6 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "Error: --index and --search cannot be used together")
 		return 1
 	}
-	schemaValue := strings.ToLower(strings.TrimSpace(*schemaFlag))
 	if *tablesFlag {
 		if schemaValue != "" && schemaValue != "table" {
 			fmt.Fprintln(stderr, "Error: --tables cannot be combined with a non-table --schema")
@@ -224,6 +328,28 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 		if *chunkSize > 0 {
 			fmt.Fprintln(stderr, "Error: structured extraction does not support --chunks")
+			return 1
+		}
+	}
+	if *intervalFlag < time.Second || *intervalFlag > 24*time.Hour {
+		fmt.Fprintln(stderr, "Error: --interval must be between 1s and 24h")
+		return 1
+	}
+	if *watchFolderFlag == "" && (*onceFlag || *outputDirFlag != "") {
+		fmt.Fprintln(stderr, "Error: --once and --output-dir require --watch-folder")
+		return 1
+	}
+	if *watchFolderFlag != "" {
+		if *autoFlag || *clipboardFlag || *watchFlag || *screenFlag || *imageFlag || *pdfFlag || *searchableFlag || *listFlag || *inspectFlag || *indexFlag || *searchFlag != "" {
+			fmt.Fprintln(stderr, "Error: --watch-folder cannot be combined with other input modes")
+			return 1
+		}
+		if *outputDirFlag == "" {
+			fmt.Fprintln(stderr, "Error: --watch-folder requires --output-dir")
+			return 1
+		}
+		if *richFlag || *stdoutFlag || *outputPath != "" {
+			fmt.Fprintln(stderr, "Error: folder automation writes to --output-dir and cannot use rich, stdout, or --output")
 			return 1
 		}
 	}
@@ -422,6 +548,98 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	app := application.New(reg, clipboardAdapter)
 	inputArgs := flagSet.Args()
 	remoteSource := ""
+	if *watchFolderFlag != "" {
+		if len(inputArgs) != 0 {
+			fmt.Fprintln(stderr, "Error: --watch-folder does not accept a separate document input")
+			return 1
+		}
+		root, err := filepath.Abs(*watchFolderFlag)
+		if err != nil {
+			fmt.Fprintf(stderr, "Error: resolve watched folder: %v\n", err)
+			return 1
+		}
+		outputDirectory, err := filepath.Abs(*outputDirFlag)
+		if err != nil {
+			fmt.Fprintf(stderr, "Error: resolve automation output: %v\n", err)
+			return 1
+		}
+		if pathWithin(root, outputDirectory) {
+			fmt.Fprintln(stderr, "Error: --output-dir must be outside the watched folder")
+			return 1
+		}
+		if err := os.MkdirAll(outputDirectory, 0700); err != nil {
+			fmt.Fprintf(stderr, "Error: create automation output directory: %v\n", err)
+			return 1
+		}
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+		journalPath := filepath.Join(outputDirectory, ".clip-journal.json")
+		selection := parser.Selection{Smart: *smartFlag, Enhance: *enhanceFlag, Language: *languageFlag, Layout: *layoutFlag}
+		runPass := func() error {
+			paths, err := automationFiles(root)
+			if err != nil {
+				return err
+			}
+			stats, err := automation.ProcessBatch(ctx, journalPath, paths, func(ctx context.Context, path string) error {
+				result, err := app.ExtractText(ctx, path, nil, selection)
+				if err != nil {
+					return err
+				}
+				documents := []clipoutput.Document{{Source: path, Type: strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."), Text: result.Text}}
+				var rendered string
+				if schemaValue != "" {
+					payload, err := structured.Extract(schemaValue, documents)
+					if err != nil {
+						return err
+					}
+					rendered, err = structured.Render(payload, string(outputFormat))
+					if err != nil {
+						return err
+					}
+				} else {
+					rendered, err = clipoutput.Render(documents, outputFormat, *chunkSize)
+					if err != nil {
+						return err
+					}
+				}
+				destination, err := automationDestination(root, outputDirectory, path, string(outputFormat), schemaValue)
+				if err != nil {
+					return err
+				}
+				if err := writePrivateAtomic(destination, []byte(rendered)); err != nil {
+					return err
+				}
+				fmt.Fprintf(stdout, "✓ Automated %s → %s\n", path, destination)
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(stdout, "✓ Folder pass: %d processed, %d unchanged, %d removed\n", stats.Processed, stats.Skipped, stats.Removed)
+			return nil
+		}
+		if err := runPass(); err != nil {
+			fmt.Fprintf(stderr, "Error: %v\n", err)
+			return 1
+		}
+		if *onceFlag {
+			return 0
+		}
+		fmt.Fprintf(stdout, "Watching %s every %s… Press Ctrl+C to stop.\n", root, intervalFlag.String())
+		ticker := time.NewTicker(*intervalFlag)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				fmt.Fprintln(stdout, "✓ Folder automation stopped")
+				return 0
+			case <-ticker.C:
+				if err := runPass(); err != nil {
+					fmt.Fprintf(stderr, "Folder automation warning: %v\n", err)
+				}
+			}
+		}
+	}
 	if *indexFlag || *searchFlag != "" {
 		libraryPath := *libraryFlag
 		if libraryPath == "" {
@@ -969,6 +1187,9 @@ func showHelp() {
 	fmt.Println("    clip --search \"quarterly revenue\" --format json --stdout")
 	fmt.Println("    clip --schema invoice --format json invoice.pdf")
 	fmt.Println("    clip --tables --format csv statement.pdf")
+	fmt.Println("    clip --preset-save research --smart --enhance --format markdown")
+	fmt.Println("    clip --preset-run research report.pdf")
+	fmt.Println("    clip --watch-folder ./inbox --output-dir ./processed --once")
 	fmt.Println("    clip --format jsonl --chunks 1200 --stdout handbook.pdf")
 	fmt.Println("    clip --recursive --output knowledge.md ./documents")
 	fmt.Println()
@@ -1028,6 +1249,14 @@ func showHelp() {
 	fmt.Println("  --model-install     Verify and install a local OCR model pack")
 	fmt.Println("  --model-use         Activate an installed pack for --lang auto")
 	fmt.Println("  --model-remove      Remove an optional installed model pack")
+	fmt.Println("  --presets           List saved workflow presets")
+	fmt.Println("  --preset-save       Save current processing options")
+	fmt.Println("  --preset-run        Apply a saved preset to an input")
+	fmt.Println("  --preset-delete     Delete a saved preset")
+	fmt.Println("  --watch-folder      Process new and changed documents in a folder")
+	fmt.Println("  --output-dir        Destination directory for folder automation")
+	fmt.Println("  --once              Run one folder pass and exit")
+	fmt.Println("  --interval          Folder scan interval (default 2s)")
 	fmt.Println()
 	fmt.Println("OCR is built in and works offline; no external tools are required.")
 }
@@ -1104,6 +1333,92 @@ func deliverRaw(rendered, outputPath string, stdoutFlag bool, clipboardAdapter *
 	return "clipboard", nil
 }
 
+func buildPresetArgs(smart, enhance, recursive, stdoutFlag, tables bool, format string, chunks int, layout, language, schema string) []string {
+	var args []string
+	if smart {
+		args = append(args, "--smart")
+	}
+	if enhance {
+		args = append(args, "--enhance")
+	}
+	if recursive {
+		args = append(args, "--recursive")
+	}
+	if stdoutFlag {
+		args = append(args, "--stdout")
+	}
+	if tables {
+		args = append(args, "--tables")
+	} else if schema != "" {
+		args = append(args, "--schema", schema)
+	}
+	if format != "text" {
+		args = append(args, "--format", format)
+	}
+	if chunks > 0 {
+		args = append(args, "--chunks", fmt.Sprint(chunks))
+	}
+	if layout != "auto" {
+		args = append(args, "--layout", layout)
+	}
+	if language != "auto" {
+		args = append(args, "--lang", language)
+	}
+	return args
+}
+
+func pathWithin(root, candidate string) bool {
+	relative, err := filepath.Rel(root, candidate)
+	return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
+}
+
+func automationDestination(root, outputDirectory, source, format, schema string) (string, error) {
+	relative, err := filepath.Rel(root, source)
+	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("automation source escaped the watched folder")
+	}
+	base := strings.TrimSuffix(relative, filepath.Ext(relative))
+	if schema != "" {
+		base += "." + schema
+	}
+	extension := map[string]string{"text": ".txt", "markdown": ".md", "json": ".json", "jsonl": ".jsonl", "csv": ".csv"}[format]
+	if extension == "" {
+		return "", fmt.Errorf("unsupported automation output format %q", format)
+	}
+	return filepath.Join(outputDirectory, base+extension), nil
+}
+
+func writePrivateAtomic(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return fmt.Errorf("create output directory: %w", err)
+	}
+	temporary, err := os.CreateTemp(filepath.Dir(path), ".clip-output-*.tmp")
+	if err != nil {
+		return fmt.Errorf("create temporary output: %w", err)
+	}
+	temporaryPath := temporary.Name()
+	defer os.Remove(temporaryPath)
+	if err := temporary.Chmod(0600); err != nil {
+		_ = temporary.Close()
+		return err
+	}
+	if _, err := temporary.Write(data); err != nil {
+		_ = temporary.Close()
+		return err
+	}
+	if err := temporary.Sync(); err != nil {
+		_ = temporary.Close()
+		return err
+	}
+	if err := temporary.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(temporaryPath, path); err != nil {
+		return fmt.Errorf("publish automation output: %w", err)
+	}
+	return nil
+}
+
 func batchFiles(root string, recursive bool) ([]string, error) {
 	const maxBatchFiles = 1000
 	var paths []string
@@ -1139,6 +1454,32 @@ func batchFiles(root string, recursive bool) ([]string, error) {
 	return paths, nil
 }
 
+func automationFiles(root string) ([]string, error) {
+	const maxBatchFiles = 1000
+	var paths []string
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() || !isSupportedBatchExtension(filepath.Ext(path)) {
+			return nil
+		}
+		if _, err := detect.Type(path); err != nil {
+			return nil
+		}
+		paths = append(paths, path)
+		if len(paths) > maxBatchFiles {
+			return fmt.Errorf("watched folder exceeds the %d-file safety limit", maxBatchFiles)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("scan watched folder: %w", err)
+	}
+	sort.Strings(paths)
+	return paths, nil
+}
+
 func isSupportedBatchExtension(extension string) bool {
 	switch strings.ToLower(extension) {
 	case ".pdf", ".docx", ".ppt", ".pptx", ".odt", ".rtf", ".txt", ".md", ".csv", ".xlsx", ".ods", ".json", ".xml", ".html", ".htm", ".yaml", ".yml", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp":
@@ -1163,7 +1504,7 @@ func validateOCRLanguage(language string) error {
 }
 
 func completionScript(shell string) (string, error) {
-	flags := "--help --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
+	flags := "--help --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
 	switch strings.ToLower(shell) {
 	case "bash":
 		return "_clip() { COMPREPLY=( $(compgen -W '" + flags + "' -- \"${COMP_WORDS[COMP_CWORD]}\") ); }\ncomplete -F _clip clip\n", nil

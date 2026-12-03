@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Allowlisted reusable workflow presets with save, list, run, and delete commands
+- Restart-safe folder automation with private journals, changed-file detection, stale-entry cleanup, failure retry, and graceful shutdown
+- Deterministic private automation outputs plus `--once` and bounded scan-interval controls
 - Secure optional OCR model packs with strict manifests, SHA-256 asset verification, private atomic installation, activation, listing, and removal
 - Runtime language-to-model routing for file, PDF, screen, clipboard, watch, searchable-PDF, and universal OCR workflows
 - An immutable `builtin-latin` pack that remains available as the zero-install default and recovery path

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/upendra7470/clip/internal/application"
+	"github.com/upendra7470/clip/internal/automation"
 	"github.com/upendra7470/clip/internal/clipboard"
 	clipoutput "github.com/upendra7470/clip/internal/output"
 	"github.com/upendra7470/clip/internal/parser"
@@ -184,6 +185,61 @@ func TestCompletionScript(t *testing.T) {
 	}
 	if !bytes.Contains([]byte(script), []byte("--models")) || !bytes.Contains([]byte(script), []byte("--model-install")) {
 		t.Fatalf("completion missing v2.10 options: %s", script)
+	}
+	if !bytes.Contains([]byte(script), []byte("--preset-save")) || !bytes.Contains([]byte(script), []byte("--watch-folder")) {
+		t.Fatalf("completion missing v2.11 options: %s", script)
+	}
+}
+
+func TestPresetSaveAndRunWorkflow(t *testing.T) {
+	previous := defaultPresetStore
+	store := automation.PresetStore{Root: t.TempDir()}
+	defaultPresetStore = func() (automation.PresetStore, error) { return store, nil }
+	t.Cleanup(func() { defaultPresetStore = previous })
+
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"--preset-save", "research", "--format", "json", "--stdout"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("save code = %d, stderr = %q", code, stderr.String())
+	}
+	path := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(path, []byte("preset result"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := Run([]string{"--preset-run", "research", path}, &stdout, &stderr); code != 0 {
+		t.Fatalf("run code = %d, stderr = %q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), `"preset result"`) {
+		t.Fatalf("stdout = %q", stdout.String())
+	}
+}
+
+func TestWatchFolderOnceWritesAndSkipsOutput(t *testing.T) {
+	root := t.TempDir()
+	output := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "notes.txt"), []byte("automated result"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	args := []string{"--watch-folder", root, "--output-dir", output, "--once", "--format", "json"}
+	if code := Run(args, &stdout, &stderr); code != 0 {
+		t.Fatalf("first code = %d, stderr = %q", code, stderr.String())
+	}
+	data, err := os.ReadFile(filepath.Join(output, "notes.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "automated result") {
+		t.Fatalf("output = %q", data)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := Run(args, &stdout, &stderr); code != 0 {
+		t.Fatalf("second code = %d, stderr = %q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "0 processed, 1 unchanged") {
+		t.Fatalf("stdout = %q", stdout.String())
 	}
 }
 
