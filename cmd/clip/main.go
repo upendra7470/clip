@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -27,6 +28,7 @@ import (
 	clipoutput "github.com/upendra7470/clip/internal/output"
 	"github.com/upendra7470/clip/internal/parser"
 	"github.com/upendra7470/clip/internal/provenance"
+	"github.com/upendra7470/clip/internal/quality"
 	"github.com/upendra7470/clip/internal/registry"
 	"github.com/upendra7470/clip/internal/remoteinput"
 	"github.com/upendra7470/clip/internal/resolver"
@@ -118,6 +120,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	sensitiveTypesFlag := flagSet.String("sensitive-types", "all", "Sensitive types: card,email,ip,phone, or all")
 	manifestFlag := flagSet.String("manifest", "", "Write a verifiable extraction manifest")
 	verifyManifestFlag := flagSet.String("verify-manifest", "", "Verify inputs and output recorded in a manifest")
+	qualityFlag := flagSet.Bool("quality", false, "Report deterministic extraction and OCR quality")
+	minQualityFlag := flagSet.Float64("min-quality", 0, "Fail when the overall quality score is below 0-100")
 	err := flagSet.Parse(args)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error parsing flags: %v\n", err)
@@ -409,6 +413,24 @@ func Run(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stderr, "Error: --manifest and --output must use different files")
 				return 1
 			}
+		}
+	}
+	if *minQualityFlag < 0 || *minQualityFlag > 100 || math.IsNaN(*minQualityFlag) || math.IsInf(*minQualityFlag, 0) {
+		fmt.Fprintln(stderr, "Error: --min-quality must be between 0 and 100")
+		return 1
+	}
+	if !*qualityFlag && *minQualityFlag != 0 {
+		fmt.Fprintln(stderr, "Error: --min-quality requires --quality")
+		return 1
+	}
+	if *qualityFlag {
+		if intelligenceCommands > 0 || *sensitiveFlag || *redactFlag || schemaValue != "" || *tablesFlag || *autoFlag || *clipboardFlag || *watchFlag || *screenFlag || *searchableFlag || *listFlag || *inspectFlag || *indexFlag || *searchFlag != "" || *watchFolderFlag != "" {
+			fmt.Fprintln(stderr, "Error: --quality requires file or directory input and cannot be combined with another analysis mode")
+			return 1
+		}
+		if *richFlag || *chunkSize > 0 {
+			fmt.Fprintln(stderr, "Error: --quality does not support --rich or --chunks")
+			return 1
 		}
 	}
 	if *limitFlag <= 0 || *limitFlag > 1000 {
@@ -1069,7 +1091,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
-	v2Mode := *manifestFlag != "" || *sensitiveFlag || *redactFlag || intelligenceCommands > 0 || schemaValue != "" || *autoFlag || *smartFlag || *enhanceFlag || *imageFlag || *pdfFlag || *richFlag || *layoutFlag != "auto" || *formatFlag != "text" || *chunkSize > 0 || *outputPath != "" || *stdoutFlag || *recursiveFlag || *languageFlag != "auto" || info.IsDir()
+	v2Mode := *qualityFlag || *manifestFlag != "" || *sensitiveFlag || *redactFlag || intelligenceCommands > 0 || schemaValue != "" || *autoFlag || *smartFlag || *enhanceFlag || *imageFlag || *pdfFlag || *richFlag || *layoutFlag != "auto" || *formatFlag != "text" || *chunkSize > 0 || *outputPath != "" || *stdoutFlag || *recursiveFlag || *languageFlag != "auto" || info.IsDir()
 	if v2Mode {
 		paths := []string{resolvedPath}
 		if info.IsDir() {
@@ -1089,6 +1111,40 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			documents[0].Source = remoteSource
 		}
 		manifestDocuments := append([]clipoutput.Document(nil), documents...)
+		if *qualityFlag {
+			report, qualityErr := quality.Analyze(documents)
+			if qualityErr != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", qualityErr)
+				return 1
+			}
+			rendered, renderErr := quality.Render(report, string(outputFormat))
+			if renderErr != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", renderErr)
+				return 1
+			}
+			destination, deliverErr := deliverRaw(rendered, *outputPath, *stdoutFlag, clipboardAdapter, stdout)
+			if deliverErr != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", deliverErr)
+				return 1
+			}
+			statusWriter := stdout
+			if *stdoutFlag {
+				statusWriter = stderr
+			}
+			if manifestErr := writeExtractionManifest(*manifestFlag, manifestDocuments, rendered, destination, manifestOptions(outputFormat, *layoutFlag, *languageFlag, "quality", *smartFlag, *enhanceFlag, false)); manifestErr != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", manifestErr)
+				return 1
+			}
+			if *manifestFlag != "" {
+				fmt.Fprintf(statusWriter, "✓ Manifest written → %s\n", *manifestFlag)
+			}
+			if report.Overall < *minQualityFlag {
+				fmt.Fprintf(stderr, "✗ Quality %.1f is below required %.1f\n", report.Overall, *minQualityFlag)
+				return 1
+			}
+			fmt.Fprintf(statusWriter, "✓ Extraction quality %.1f/100 → %s\n", report.Overall, destination)
+			return 0
+		}
 		redactionCount := 0
 		if *redactFlag {
 			var report sensitive.Report
@@ -1438,6 +1494,7 @@ func showHelp() {
 	fmt.Println("    clip --redact --sensitive-types email,phone --output safe.txt notes.pdf")
 	fmt.Println("    clip --output report.md --manifest report.clip.json report.pdf")
 	fmt.Println("    clip --verify-manifest report.clip.json")
+	fmt.Println("    clip --quality --min-quality 80 --format json --stdout scan.pdf")
 	fmt.Println("    clip --format jsonl --chunks 1200 --stdout handbook.pdf")
 	fmt.Println("    clip --recursive --output knowledge.md ./documents")
 	fmt.Println()
@@ -1514,6 +1571,8 @@ func showHelp() {
 	fmt.Println("  --sensitive-types   card,email,ip,phone, or all (default all)")
 	fmt.Println("  --manifest <file>   Write hashes and extraction options to a receipt")
 	fmt.Println("  --verify-manifest   Verify files recorded in an extraction receipt")
+	fmt.Println("  --quality           Score extraction health and explain quality warnings")
+	fmt.Println("  --min-quality <n>   Exit unsuccessfully below the required 0-100 score")
 	fmt.Println()
 	fmt.Println("OCR is built in and works offline; no external tools are required.")
 }
@@ -1788,7 +1847,7 @@ func validateOCRLanguage(language string) error {
 }
 
 func completionScript(shell string) (string, error) {
-	flags := "--help --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --summarize --ask --compare --sentences --sensitive --redact --sensitive-types --manifest --verify-manifest --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
+	flags := "--help --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --summarize --ask --compare --sentences --sensitive --redact --sensitive-types --manifest --verify-manifest --quality --min-quality --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
 	switch strings.ToLower(shell) {
 	case "bash":
 		return "_clip() { COMPREPLY=( $(compgen -W '" + flags + "' -- \"${COMP_WORDS[COMP_CWORD]}\") ); }\ncomplete -F _clip clip\n", nil

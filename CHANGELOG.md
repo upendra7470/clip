@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Deterministic extraction-quality reports with explainable text-health metrics and per-document warnings
+- CI-friendly `--min-quality` gates with bounded 0-100 scores and non-zero failure behavior
 - Private extraction manifests containing SHA-256 input/output hashes, normalized options, sizes, timestamps, and tool version
 - Offline manifest verification that detects changed or missing inputs and file outputs
 - Sensitive-data reports with masked previews, source lines, type filters, and no raw-value disclosure

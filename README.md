@@ -163,6 +163,8 @@ Ranges use the natural unit for each format:
 | `--sensitive-types <list>` | Select card, email, IP, or phone detection | v3.1 |
 | `--manifest <file>` | Write a private, verifiable SHA-256 extraction receipt | v3.2 |
 | `--verify-manifest <file>` | Detect changed or missing manifest inputs and outputs | v3.2 |
+| `--quality` | Score extraction health and explain likely OCR corruption | v3.3 |
+| `--min-quality <score>` | Fail automation when quality is below a 0-100 threshold | v3.3 |
 
 Preview examples from the open release pull requests:
 
@@ -195,6 +197,7 @@ clip --sensitive --format json --stdout customer-list.xlsx
 clip --redact --sensitive-types email,phone --output safe.txt notes.pdf
 clip --output report.md --manifest report.clip.json report.pdf
 clip --verify-manifest report.clip.json
+clip --quality --min-quality 80 --format json --stdout scan.pdf
 clip --model-install ./trusted-devanagari-pack
 clip --model-use devanagari
 clip --lang hi --enhance scan.png
@@ -462,8 +465,9 @@ The next releases are intentionally kept as focused, independently reviewable pu
 | v3.0 | Cited, private document intelligence | [#28](https://github.com/upendra7470/clip/pull/28) |
 | v3.1 | Sensitive-data detection and local redaction | [#29](https://github.com/upendra7470/clip/pull/29) |
 | v3.2 | Verifiable extraction manifests | [#30](https://github.com/upendra7470/clip/pull/30) |
+| v3.3 | Explainable OCR quality reports and CI gates | [#31](https://github.com/upendra7470/clip/pull/31) |
 
-These changes are stacked and should be merged in version order. See the versioned design documents in [`docs/`](docs/), including the [v3.2 manifest design](docs/V3.2.md), and the [changelog](CHANGELOG.md) for details.
+These changes are stacked and should be merged in version order. See the versioned design documents in [`docs/`](docs/), including the [v3.3 quality-gate design](docs/V3.3.md), and the [changelog](CHANGELOG.md) for details.
 
 ## Build and contribute
 
