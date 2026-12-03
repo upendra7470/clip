@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Sensitive-data reports with masked previews, source lines, type filters, and no raw-value disclosure
+- Local redaction for validated payment-card numbers, email addresses, IPv4 addresses, and phone numbers
 - Private document intelligence with cited offline summaries, evidence-ranked questions, and document comparison
 - Text, Markdown, JSON, JSONL, and CSV renderers for intelligence results, including source-line citations
 - Bounded, deterministic analysis that refuses unsupported questions instead of generating an answer

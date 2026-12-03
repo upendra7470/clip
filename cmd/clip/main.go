@@ -33,6 +33,7 @@ import (
 	"github.com/upendra7470/clip/internal/searchablepdf"
 	"github.com/upendra7470/clip/internal/searchindex"
 	"github.com/upendra7470/clip/internal/security"
+	"github.com/upendra7470/clip/internal/sensitive"
 	"github.com/upendra7470/clip/internal/structured"
 	"github.com/upendra7470/clip/parsers/csv"
 	"github.com/upendra7470/clip/parsers/docx"
@@ -111,6 +112,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	askFlag := flagSet.String("ask", "", "Find cited evidence for a question")
 	compareFlag := flagSet.String("compare", "", "Compare the input with another document")
 	sentencesFlag := flagSet.Int("sentences", 5, "Maximum summary sentences or evidence results")
+	sensitiveFlag := flagSet.Bool("sensitive", false, "Report common sensitive values without exposing them")
+	redactFlag := flagSet.Bool("redact", false, "Redact common sensitive values from extracted text")
+	sensitiveTypesFlag := flagSet.String("sensitive-types", "all", "Sensitive types: card,email,ip,phone, or all")
 	err := flagSet.Parse(args)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error parsing flags: %v\n", err)
@@ -338,6 +342,33 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "Error: --compare accepts two files and does not support --recursive")
 			return 1
 		}
+	}
+	if *sensitiveFlag && *redactFlag {
+		fmt.Fprintln(stderr, "Error: --sensitive and --redact cannot be used together")
+		return 1
+	}
+	if !*sensitiveFlag && !*redactFlag && *sensitiveTypesFlag != "all" {
+		fmt.Fprintln(stderr, "Error: --sensitive-types requires --sensitive or --redact")
+		return 1
+	}
+	sensitiveTypes, err := sensitive.ParseTypes(*sensitiveTypesFlag)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return 1
+	}
+	if *sensitiveFlag {
+		if intelligenceCommands > 0 || schemaValue != "" || *tablesFlag || *autoFlag || *clipboardFlag || *watchFlag || *screenFlag || *searchableFlag || *listFlag || *inspectFlag || *indexFlag || *searchFlag != "" || *watchFolderFlag != "" {
+			fmt.Fprintln(stderr, "Error: --sensitive requires file or directory input and cannot be combined with another analysis mode")
+			return 1
+		}
+		if *richFlag || *chunkSize > 0 {
+			fmt.Fprintln(stderr, "Error: --sensitive does not support --rich or --chunks")
+			return 1
+		}
+	}
+	if *redactFlag && (*autoFlag || *clipboardFlag || *watchFlag || *screenFlag || *searchableFlag || *listFlag || *inspectFlag || *indexFlag || *searchFlag != "" || *watchFolderFlag != "") {
+		fmt.Fprintln(stderr, "Error: --redact currently requires file or directory input")
+		return 1
 	}
 	if *limitFlag <= 0 || *limitFlag > 1000 {
 		fmt.Fprintln(stderr, "Error: --limit must be between 1 and 1000")
@@ -997,7 +1028,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
-	v2Mode := intelligenceCommands > 0 || schemaValue != "" || *autoFlag || *smartFlag || *enhanceFlag || *imageFlag || *pdfFlag || *richFlag || *layoutFlag != "auto" || *formatFlag != "text" || *chunkSize > 0 || *outputPath != "" || *stdoutFlag || *recursiveFlag || *languageFlag != "auto" || info.IsDir()
+	v2Mode := *sensitiveFlag || *redactFlag || intelligenceCommands > 0 || schemaValue != "" || *autoFlag || *smartFlag || *enhanceFlag || *imageFlag || *pdfFlag || *richFlag || *layoutFlag != "auto" || *formatFlag != "text" || *chunkSize > 0 || *outputPath != "" || *stdoutFlag || *recursiveFlag || *languageFlag != "auto" || info.IsDir()
 	if v2Mode {
 		paths := []string{resolvedPath}
 		if info.IsDir() {
@@ -1015,6 +1046,31 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 		if remoteSource != "" && len(documents) == 1 {
 			documents[0].Source = remoteSource
+		}
+		redactionCount := 0
+		if *redactFlag {
+			var report sensitive.Report
+			documents, report = sensitive.Redact(documents, sensitiveTypes)
+			redactionCount = report.Count
+		}
+		if *sensitiveFlag {
+			report := sensitive.Detect(documents, sensitiveTypes)
+			rendered, renderErr := sensitive.Render(report, string(outputFormat))
+			if renderErr != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", renderErr)
+				return 1
+			}
+			destination, deliverErr := deliverRaw(rendered, *outputPath, *stdoutFlag, clipboardAdapter, stdout)
+			if deliverErr != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", deliverErr)
+				return 1
+			}
+			statusWriter := stdout
+			if *stdoutFlag {
+				statusWriter = stderr
+			}
+			fmt.Fprintf(statusWriter, "✓ Sensitive-data scan found %d item(s) → %s\n", report.Count, destination)
+			return 0
 		}
 		if intelligenceCommands > 0 {
 			var result intelligence.Result
@@ -1067,6 +1123,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			if *stdoutFlag {
 				statusWriter = stderr
 			}
+			if *redactFlag {
+				fmt.Fprintf(statusWriter, "✓ Redacted %d sensitive item(s)\n", redactionCount)
+			}
 			fmt.Fprintf(statusWriter, "✓ Private %s analysis completed → %s\n", result.Mode, destination)
 			return 0
 		}
@@ -1090,6 +1149,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			if *stdoutFlag {
 				statusWriter = stderr
 			}
+			if *redactFlag {
+				fmt.Fprintf(statusWriter, "✓ Redacted %d sensitive item(s)\n", redactionCount)
+			}
 			fmt.Fprintf(statusWriter, "✓ Extracted %s data from %d document(s) → %s\n", schemaValue, len(documents), destination)
 			return 0
 		}
@@ -1101,6 +1163,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		statusWriter := stdout
 		if *stdoutFlag {
 			statusWriter = stderr
+		}
+		if *redactFlag {
+			fmt.Fprintf(statusWriter, "✓ Redacted %d sensitive item(s)\n", redactionCount)
 		}
 		fmt.Fprintf(statusWriter, "✓ Processed %d file(s) as %s → %s\n", len(documents), outputFormat, destination)
 		return 0
@@ -1288,6 +1353,8 @@ func showHelp() {
 	fmt.Println("    clip --summarize --sentences 5 --stdout report.pdf")
 	fmt.Println("    clip --ask \"When is payment due?\" --stdout contract.pdf")
 	fmt.Println("    clip --compare revised.pdf --format markdown --stdout original.pdf")
+	fmt.Println("    clip --sensitive --format json --stdout customer-list.xlsx")
+	fmt.Println("    clip --redact --sensitive-types email,phone --output safe.txt notes.pdf")
 	fmt.Println("    clip --format jsonl --chunks 1200 --stdout handbook.pdf")
 	fmt.Println("    clip --recursive --output knowledge.md ./documents")
 	fmt.Println()
@@ -1359,6 +1426,9 @@ func showHelp() {
 	fmt.Println("  --ask <question>    Find and rank supporting evidence with citations")
 	fmt.Println("  --compare <file>    Compare two documents by private local analysis")
 	fmt.Println("  --sentences <count> Limit summary or evidence results (default 5)")
+	fmt.Println("  --sensitive         Report sensitive values using masked previews")
+	fmt.Println("  --redact            Replace sensitive values in extracted content")
+	fmt.Println("  --sensitive-types   card,email,ip,phone, or all (default all)")
 	fmt.Println()
 	fmt.Println("OCR is built in and works offline; no external tools are required.")
 }
@@ -1606,7 +1676,7 @@ func validateOCRLanguage(language string) error {
 }
 
 func completionScript(shell string) (string, error) {
-	flags := "--help --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --summarize --ask --compare --sentences --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
+	flags := "--help --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --summarize --ask --compare --sentences --sensitive --redact --sensitive-types --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
 	switch strings.ToLower(shell) {
 	case "bash":
 		return "_clip() { COMPREPLY=( $(compgen -W '" + flags + "' -- \"${COMP_WORDS[COMP_CWORD]}\") ); }\ncomplete -F _clip clip\n", nil

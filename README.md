@@ -158,6 +158,9 @@ Ranges use the natural unit for each format:
 | `--ask <question>` | Rank supporting passages and refuse answers without evidence | v3.0 |
 | `--compare <file>` | Compare two documents locally and report similarity and distinct terms | v3.0 |
 | `--sentences <count>` | Bound summary sentences or evidence results from 1 to 50 | v3.0 |
+| `--sensitive` | Report sensitive values using masked previews and source lines | v3.1 |
+| `--redact` | Replace selected sensitive values in extracted content | v3.1 |
+| `--sensitive-types <list>` | Select card, email, IP, or phone detection | v3.1 |
 
 Preview examples from the open release pull requests:
 
@@ -186,6 +189,8 @@ clip --models
 clip --summarize --sentences 5 --stdout report.pdf
 clip --ask "When is payment due?" --format json --stdout contract.pdf
 clip --compare revised.pdf --format markdown --stdout original.pdf
+clip --sensitive --format json --stdout customer-list.xlsx
+clip --redact --sensitive-types email,phone --output safe.txt notes.pdf
 clip --model-install ./trusted-devanagari-pack
 clip --model-use devanagari
 clip --lang hi --enhance scan.png
@@ -451,8 +456,9 @@ The next releases are intentionally kept as focused, independently reviewable pu
 | v2.10 | Checksum-verified multilingual OCR model packs | [#26](https://github.com/upendra7470/clip/pull/26) |
 | v2.11 | Safe presets and restartable folder automation | [#27](https://github.com/upendra7470/clip/pull/27) |
 | v3.0 | Cited, private document intelligence | [#28](https://github.com/upendra7470/clip/pull/28) |
+| v3.1 | Sensitive-data detection and local redaction | [#29](https://github.com/upendra7470/clip/pull/29) |
 
-These changes are stacked and should be merged in version order. See the versioned design documents in [`docs/`](docs/), including the [v3.0 private-intelligence design](docs/V3.0.md), and the [changelog](CHANGELOG.md) for details.
+These changes are stacked and should be merged in version order. See the versioned design documents in [`docs/`](docs/), including the [v3.1 sensitive-data design](docs/V3.1.md), and the [changelog](CHANGELOG.md) for details.
 
 ## Build and contribute
 
