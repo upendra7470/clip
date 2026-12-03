@@ -198,6 +198,30 @@ func TestCompletionScript(t *testing.T) {
 	if !bytes.Contains([]byte(script), []byte("--manifest")) || !bytes.Contains([]byte(script), []byte("--verify-manifest")) {
 		t.Fatalf("completion missing v3.2 options: %s", script)
 	}
+	if !bytes.Contains([]byte(script), []byte("--quality")) || !bytes.Contains([]byte(script), []byte("--min-quality")) {
+		t.Fatalf("completion missing v3.3 options: %s", script)
+	}
+}
+
+func TestQualityReportAndThreshold(t *testing.T) {
+	root := t.TempDir()
+	clean := filepath.Join(root, "clean.txt")
+	bad := filepath.Join(root, "bad.txt")
+	if err := os.WriteFile(clean, []byte("This is a complete and readable extraction with useful words and clear sentences."), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bad, []byte("r3v3nu3 \xef\xbf\xbd \x00 x x x x x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"--quality", "--min-quality", "80", "--format", "json", "--stdout", clean}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), `"overall_score"`) {
+		t.Fatalf("clean code = %d, stdout = %q, stderr = %q", code, stdout.String(), stderr.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := Run([]string{"--quality", "--min-quality", "80", "--stdout", bad}, &stdout, &stderr); code == 0 || !strings.Contains(stderr.String(), "below required") {
+		t.Fatalf("bad code = %d, stderr = %q", code, stderr.String())
+	}
 }
 
 func TestManifestCreateVerifyAndDetectChange(t *testing.T) {
