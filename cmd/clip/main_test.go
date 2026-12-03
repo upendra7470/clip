@@ -195,6 +195,36 @@ func TestCompletionScript(t *testing.T) {
 	if !bytes.Contains([]byte(script), []byte("--sensitive")) || !bytes.Contains([]byte(script), []byte("--redact")) {
 		t.Fatalf("completion missing v3.1 options: %s", script)
 	}
+	if !bytes.Contains([]byte(script), []byte("--manifest")) || !bytes.Contains([]byte(script), []byte("--verify-manifest")) {
+		t.Fatalf("completion missing v3.2 options: %s", script)
+	}
+}
+
+func TestManifestCreateVerifyAndDetectChange(t *testing.T) {
+	root := t.TempDir()
+	input := filepath.Join(root, "input.txt")
+	output := filepath.Join(root, "output.txt")
+	receipt := filepath.Join(root, "receipt.json")
+	if err := os.WriteFile(input, []byte("verifiable source"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"--output", output, "--manifest", receipt, input}, &stdout, &stderr); code != 0 {
+		t.Fatalf("create code = %d, stderr = %q", code, stderr.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := Run([]string{"--verify-manifest", receipt}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "Manifest valid") {
+		t.Fatalf("verify code = %d, stdout = %q, stderr = %q", code, stdout.String(), stderr.String())
+	}
+	if err := os.WriteFile(input, []byte("modified source"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := Run([]string{"--verify-manifest", receipt}, &stdout, &stderr); code == 0 || !strings.Contains(stderr.String(), "input changed") {
+		t.Fatalf("changed verify code = %d, stderr = %q", code, stderr.String())
+	}
 }
 
 func TestSensitiveScanAndRedaction(t *testing.T) {

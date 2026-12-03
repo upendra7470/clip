@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Private extraction manifests containing SHA-256 input/output hashes, normalized options, sizes, timestamps, and tool version
+- Offline manifest verification that detects changed or missing inputs and file outputs
 - Sensitive-data reports with masked previews, source lines, type filters, and no raw-value disclosure
 - Local redaction for validated payment-card numbers, email addresses, IPv4 addresses, and phone numbers
 - Private document intelligence with cited offline summaries, evidence-ranked questions, and document comparison
