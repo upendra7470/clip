@@ -29,7 +29,7 @@ $ clip report.pdf 5-10
 Clip detects the file type automatically, understands document-specific ranges, and performs OCR locally. Your files and extracted text never leave your computer.
 
 > [!IMPORTANT]
-> The latest stable release is **v2.0.0**. The next capabilities are being reviewed in the [v2.1–v2.9 pull requests](#roadmap). Commands marked **Upcoming** below become available after those releases are merged and published.
+> The latest stable release is **v2.0.0**. The next capabilities are being reviewed in the [v2.1–v2.10 pull requests](#roadmap). Commands marked **Upcoming** below become available after those releases are merged and published.
 
 ## Why Clip
 
@@ -124,14 +124,14 @@ Ranges use the natural unit for each format:
 | `--output <file>` | Write extracted content to a file instead of the clipboard |
 | `--stdout` | Write extracted content to standard output |
 | `--recursive` | Process supported files in subdirectories |
-| `--lang <hint>` | Use `auto`, `latin`, `en`, `fr`, `de`, `es`, `it`, `pt`, or `nl` |
+| `--lang <hint>` | Select a language supported by the active built-in or optional OCR model packs |
 | `--list`, `--inspect` | Show document units such as pages, slides, rows, or sections |
 | `--ocr-status` | Verify that the bundled OCR engine is ready |
 | `--completion <shell>` | Generate completion for Bash, Zsh, Fish, or PowerShell |
 | `--version` | Print the installed Clip version |
 | `--help` | Display CLI help |
 
-### Upcoming v2.1–v2.9
+### Upcoming v2.1–v2.10
 
 | Option | Purpose | Planned release |
 |---|---|---|
@@ -149,6 +149,8 @@ Ranges use the natural unit for each format:
 | `--search <query>` | Search indexed documents with ranked snippets | v2.8 |
 | `--schema invoice\|receipt\|form\|table` | Extract deterministic structured data with confidence metadata | v2.9 |
 | `--tables` | Extract consistent tabular rows (alias for `--schema table`) | v2.9 |
+| `--models` | List built-in and securely installed OCR model packs | v2.10 |
+| `--model-install\|--model-use\|--model-remove` | Manage checksum-verified optional OCR packs | v2.10 |
 
 Preview examples from the open release pull requests:
 
@@ -173,6 +175,10 @@ clip --search "payment terms"
 clip --search "quarterly revenue" --format json
 clip --schema invoice --format json invoice.pdf
 clip --tables --format csv statement.pdf
+clip --models
+clip --model-install ./trusted-devanagari-pack
+clip --model-use devanagari
+clip --lang hi --enhance scan.png
 ```
 
 `--make-searchable` defaults to `<name>.searchable.pdf`, skips pages that already contain native text, and never overwrites an existing output file.
@@ -364,6 +370,21 @@ Invoice extraction recognizes numbers, dates, purchase orders, subtotals, taxes,
 
 Each field includes its confidence and source line. JSON and JSONL preserve nested structure; CSV emits normalized field or cell records; text and Markdown remain human-readable. Structured extraction is deterministic and local—there is no generative model inventing missing values.
 
+## OCR Model Packs
+
+Upcoming in v2.10, Clip can add recognition assets without replacing the executable or weakening the bundled Latin model:
+
+```sh
+clip --models
+clip --model-install ./trusted-devanagari-pack
+clip --model-use devanagari
+clip --lang hi --enhance scan.png
+```
+
+Each pack is a local directory containing a strict manifest, a detection model, and a recognition model. Installation rejects unknown manifest fields, unsafe names, path traversal, symlinks, empty or oversized assets, and SHA-256 mismatches. Validated files are copied into a private cache through an atomic staging directory.
+
+`--lang <code>` selects a pack declaring that language. `--model-use <name>` chooses the pack used for automatic recognition, while `builtin-latin` always remains available and cannot be removed. Clip does not download community models silently; users explicitly obtain packs from a trusted publisher and install them locally.
+
 ## Roadmap
 
 The next releases are intentionally kept as focused, independently reviewable pull requests:
@@ -379,8 +400,9 @@ The next releases are intentionally kept as focused, independently reviewable pu
 | v2.7 | Adaptive multi-pass OCR intelligence | [#23](https://github.com/upendra7470/clip/pull/23) |
 | v2.8 | Private local document indexing and search | [#24](https://github.com/upendra7470/clip/pull/24) |
 | v2.9 | Deterministic invoices, receipts, forms, and tables | [#25](https://github.com/upendra7470/clip/pull/25) |
+| v2.10 | Checksum-verified multilingual OCR model packs | [#26](https://github.com/upendra7470/clip/pull/26) |
 
-These changes are stacked and should be merged in version order. See the versioned design documents in [`docs/`](docs/), including the [v2.9 structured extraction design](docs/V2.9.md), and the [changelog](CHANGELOG.md) for details.
+These changes are stacked and should be merged in version order. See the versioned design documents in [`docs/`](docs/), including the [v2.10 model-pack design](docs/V2.10.md), and the [changelog](CHANGELOG.md) for details.
 
 ## Build and contribute
 

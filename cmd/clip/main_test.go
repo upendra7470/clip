@@ -182,6 +182,19 @@ func TestCompletionScript(t *testing.T) {
 	if !bytes.Contains([]byte(script), []byte("--schema")) || !bytes.Contains([]byte(script), []byte("--tables")) {
 		t.Fatalf("completion missing v2.9 options: %s", script)
 	}
+	if !bytes.Contains([]byte(script), []byte("--models")) || !bytes.Contains([]byte(script), []byte("--model-install")) {
+		t.Fatalf("completion missing v2.10 options: %s", script)
+	}
+}
+
+func TestModelsListsBundledPack(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"--models"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("Run() code = %d, stderr = %q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "builtin-latin") || !strings.Contains(stdout.String(), "languages=") {
+		t.Fatalf("stdout = %q", stdout.String())
+	}
 }
 
 func TestLocalIndexAndSearchWorkflow(t *testing.T) {
