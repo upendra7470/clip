@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Private local document indexing with incremental reuse, stale-entry removal, and bounded extracted text
+- Ranked offline search with phrase boosting, source snippets, result limits, and text, Markdown, JSON, or JSONL output
+- Custom local search libraries through `--library`, alongside a private operating-system default index
 - Adaptive multi-pass OCR with `--enhance` across files, PDFs, screen capture, clipboard workflows, and universal input
 - Automatic contrast normalization, Otsu binarization, dark-background inversion, small-angle deskewing, and four-way orientation testing
 - Readability-based OCR candidate scoring that chooses the strongest recognition pass within the existing OCR timeout

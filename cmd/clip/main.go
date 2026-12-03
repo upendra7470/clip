@@ -28,6 +28,7 @@ import (
 	"github.com/upendra7470/clip/internal/resolver"
 	"github.com/upendra7470/clip/internal/screencapture"
 	"github.com/upendra7470/clip/internal/searchablepdf"
+	"github.com/upendra7470/clip/internal/searchindex"
 	"github.com/upendra7470/clip/internal/security"
 	"github.com/upendra7470/clip/parsers/csv"
 	"github.com/upendra7470/clip/parsers/docx"
@@ -83,6 +84,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	watchFlag := flagSet.Bool("watch", false, "Continuously OCR images copied to the clipboard")
 	clipboardFlag := flagSet.Bool("clipboard", false, "OCR the image currently on the clipboard")
 	autoFlag := flagSet.Bool("auto", false, "Automatically process the current clipboard content")
+	indexFlag := flagSet.Bool("index", false, "Build or incrementally update the local document index")
+	searchFlag := flagSet.String("search", "", "Search the local document index")
+	libraryFlag := flagSet.String("library", "", "Use a specific local document index file")
+	limitFlag := flagSet.Int("limit", searchindex.DefaultResultMax, "Maximum number of search results")
 	err := flagSet.Parse(args)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error parsing flags: %v\n", err)
@@ -112,6 +117,26 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	if *chunkSize < 0 {
 		fmt.Fprintln(stderr, "Error: --chunks must be zero or greater")
+		return 1
+	}
+	if *limitFlag <= 0 || *limitFlag > 1000 {
+		fmt.Fprintln(stderr, "Error: --limit must be between 1 and 1000")
+		return 1
+	}
+	if *indexFlag && *searchFlag != "" {
+		fmt.Fprintln(stderr, "Error: --index and --search cannot be used together")
+		return 1
+	}
+	if (*indexFlag || *searchFlag != "") && (*autoFlag || *clipboardFlag || *watchFlag || *screenFlag || *imageFlag || *pdfFlag || *searchableFlag || *listFlag || *inspectFlag) {
+		fmt.Fprintln(stderr, "Error: local search commands cannot be combined with other input modes")
+		return 1
+	}
+	if *indexFlag && (*richFlag || *stdoutFlag || *outputPath != "" || *chunkSize > 0) {
+		fmt.Fprintln(stderr, "Error: --index accepts OCR, language, layout, and recursion options only")
+		return 1
+	}
+	if *searchFlag != "" && (*richFlag || *chunkSize > 0 || *recursiveFlag) {
+		fmt.Fprintln(stderr, "Error: --search does not support rich copy, chunks, or recursion")
 		return 1
 	}
 	if *imageFlag && *pdfFlag {
@@ -297,6 +322,80 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	app := application.New(reg, clipboardAdapter)
 	inputArgs := flagSet.Args()
 	remoteSource := ""
+	if *indexFlag || *searchFlag != "" {
+		libraryPath := *libraryFlag
+		if libraryPath == "" {
+			libraryPath, err = searchindex.DefaultPath()
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+		}
+		if *indexFlag {
+			if len(inputArgs) != 1 {
+				fmt.Fprintln(stderr, "Error: --index requires exactly one directory")
+				return 1
+			}
+			root, err := filepath.Abs(inputArgs[0])
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: resolve index directory: %v\n", err)
+				return 1
+			}
+			info, err := os.Stat(root)
+			if err != nil || !info.IsDir() {
+				fmt.Fprintf(stderr, "Error: --index requires an accessible directory: %s\n", root)
+				return 1
+			}
+			paths, err := batchFiles(root, true)
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+			defer cancel()
+			selection := parser.Selection{Smart: *smartFlag, Enhance: *enhanceFlag, Language: *languageFlag, Layout: *layoutFlag}
+			stats, err := searchindex.Update(ctx, libraryPath, root, paths, func(ctx context.Context, path string) (searchindex.Extracted, error) {
+				result, err := app.ExtractText(ctx, path, nil, selection)
+				return searchindex.Extracted{Type: strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."), Text: result.Text}, err
+			})
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "✓ Local index updated: %d extracted, %d unchanged, %d removed → %s\n", stats.Indexed, stats.Reused, stats.Removed, libraryPath)
+			return 0
+		}
+		if len(inputArgs) != 0 {
+			fmt.Fprintln(stderr, "Error: --search does not accept a filename")
+			return 1
+		}
+		index, err := searchindex.Load(libraryPath)
+		if err != nil {
+			fmt.Fprintf(stderr, "Error: load local index: %v\n", err)
+			return 1
+		}
+		results, err := searchindex.Search(index, *searchFlag, *limitFlag)
+		if err != nil {
+			fmt.Fprintf(stderr, "Error: %v\n", err)
+			return 1
+		}
+		rendered, err := searchindex.Render(results, string(outputFormat))
+		if err != nil {
+			fmt.Fprintf(stderr, "Error: %v\n", err)
+			return 1
+		}
+		if *outputPath != "" {
+			if err := os.WriteFile(*outputPath, []byte(rendered), 0600); err != nil {
+				fmt.Fprintf(stderr, "Error: write search results: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "✓ Found %d result(s) → %s\n", len(results), *outputPath)
+		} else {
+			fmt.Fprintln(stdout, rendered)
+			fmt.Fprintf(stderr, "✓ Found %d result(s) in %s\n", len(results), libraryPath)
+		}
+		return 0
+	}
 	if *autoFlag {
 		if len(inputArgs) != 0 {
 			fmt.Fprintln(stderr, "Error: --auto reads from the clipboard and does not accept a filename")
@@ -742,6 +841,9 @@ func showHelp() {
 	fmt.Println("    clip --auto --smart --format json --stdout")
 	fmt.Println("    clip --enhance difficult-scan.png")
 	fmt.Println("    clip --screen --enhance --layout exact")
+	fmt.Println("    clip --index ./documents")
+	fmt.Println("    clip --search \"payment terms\"")
+	fmt.Println("    clip --search \"quarterly revenue\" --format json --stdout")
 	fmt.Println("    clip --format jsonl --chunks 1200 --stdout handbook.pdf")
 	fmt.Println("    clip --recursive --output knowledge.md ./documents")
 	fmt.Println()
@@ -781,6 +883,10 @@ func showHelp() {
 	fmt.Println("  --watch             OCR each image copied to the clipboard until stopped")
 	fmt.Println("  --clipboard         OCR the current clipboard image once and exit")
 	fmt.Println("  --auto              Detect and process a clipboard image, path, URL, or text")
+	fmt.Println("  --index             Build or update the private local document index")
+	fmt.Println("  --search <query>    Search the local document index")
+	fmt.Println("  --library <file>    Select a local index file")
+	fmt.Println("  --limit <count>     Limit search results (default 20)")
 	fmt.Println("  --format <format>   text, markdown, json, or jsonl")
 	fmt.Println("  --chunks <size>     Create AI-ready chunks")
 	fmt.Println("  --output <file>     Write to a file instead of clipboard")
@@ -900,7 +1006,7 @@ func validateOCRLanguage(language string) error {
 }
 
 func completionScript(shell string) (string, error) {
-	flags := "--help --version --list --inspect --ocr-status --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --layout --format --chunks --output --stdout --recursive --lang --completion"
+	flags := "--help --version --list --inspect --ocr-status --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --layout --format --chunks --output --stdout --recursive --lang --completion"
 	switch strings.ToLower(shell) {
 	case "bash":
 		return "_clip() { COMPREPLY=( $(compgen -W '" + flags + "' -- \"${COMP_WORDS[COMP_CWORD]}\") ); }\ncomplete -F _clip clip\n", nil
