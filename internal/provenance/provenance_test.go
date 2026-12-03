@@ -3,6 +3,7 @@ package provenance
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -32,8 +33,12 @@ func TestCreateWriteAndVerify(t *testing.T) {
 	if !result.Valid || result.Checked != 2 {
 		t.Fatalf("result = %#v", result)
 	}
-	if info, err := os.Stat(manifestPath); err != nil || info.Mode().Perm()&0077 != 0 {
-		t.Fatalf("manifest permissions = %v, err = %v", info.Mode().Perm(), err)
+	info, err := os.Stat(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
+		t.Fatalf("manifest permissions = %v", info.Mode().Perm())
 	}
 }
 
