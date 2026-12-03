@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -37,6 +38,7 @@ import (
 	"github.com/upendra7470/clip/internal/searchindex"
 	"github.com/upendra7470/clip/internal/security"
 	"github.com/upendra7470/clip/internal/sensitive"
+	"github.com/upendra7470/clip/internal/stdininput"
 	"github.com/upendra7470/clip/internal/structured"
 	"github.com/upendra7470/clip/parsers/csv"
 	"github.com/upendra7470/clip/parsers/docx"
@@ -63,8 +65,13 @@ var version = "dev"
 var captureScreen = screencapture.Capture
 var readClipboardSnapshot = clipboard.ReadSnapshot
 var defaultPresetStore = automation.DefaultStore
+var fetchRemoteInput = remoteinput.Fetch
 
 func Run(args []string, stdout, stderr io.Writer) int {
+	return run(args, os.Stdin, stdout, stderr)
+}
+
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// Create a new FlagSet to avoid flag redefinition
 	flagSet := flag.NewFlagSet("clip", flag.ContinueOnError)
 
@@ -122,6 +129,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	verifyManifestFlag := flagSet.String("verify-manifest", "", "Verify inputs and output recorded in a manifest")
 	qualityFlag := flagSet.Bool("quality", false, "Report deterministic extraction and OCR quality")
 	minQualityFlag := flagSet.Float64("min-quality", 0, "Fail when the overall quality score is below 0-100")
+	stdinFlag := flagSet.Bool("stdin", false, "Read one document or text stream from standard input")
+	stdinNameFlag := flagSet.String("stdin-name", "", "Filename hint for stdin, required for ZIP-based formats")
+	jobsFlag := flagSet.Int("jobs", 1, "Parallel workers for directory extraction (1-16)")
 	err := flagSet.Parse(args)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error parsing flags: %v\n", err)
@@ -169,6 +179,40 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprint(stdout, script)
 		return 0
+	}
+	if *jobsFlag < 1 || *jobsFlag > 16 {
+		fmt.Fprintln(stderr, "Error: --jobs must be between 1 and 16")
+		return 1
+	}
+	if *stdinNameFlag != "" && !*stdinFlag {
+		fmt.Fprintln(stderr, "Error: --stdin-name requires --stdin")
+		return 1
+	}
+	if *stdinFlag {
+		if len(flagSet.Args()) != 0 {
+			fmt.Fprintln(stderr, "Error: --stdin does not accept a separate filename or range")
+			return 1
+		}
+		if *autoFlag || *clipboardFlag || *watchFlag || *screenFlag || *indexFlag || *searchFlag != "" || *watchFolderFlag != "" || *listFlag || *inspectFlag || *modelsFlag || *modelInstallFlag != "" || *modelUseFlag != "" || *modelRemoveFlag != "" || *presetsFlag || *presetSaveFlag != "" || *presetRunFlag != "" || *presetDeleteFlag != "" {
+			fmt.Fprintln(stderr, "Error: --stdin cannot be combined with another input mode or inspection")
+			return 1
+		}
+		if *manifestFlag != "" {
+			fmt.Fprintln(stderr, "Error: --manifest is unavailable for temporary stdin input")
+			return 1
+		}
+		if *jobsFlag != 1 {
+			fmt.Fprintln(stderr, "Error: --jobs applies to directory extraction, not --stdin")
+			return 1
+		}
+	}
+	if *jobsFlag != 1 && (*autoFlag || *clipboardFlag || *watchFlag || *screenFlag || *indexFlag || *searchFlag != "" || *watchFolderFlag != "" || *searchableFlag || *listFlag || *inspectFlag) {
+		fmt.Fprintln(stderr, "Error: --jobs applies only to directory extraction")
+		return 1
+	}
+	if *jobsFlag != 1 && (*modelsFlag || *modelInstallFlag != "" || *modelUseFlag != "" || *modelRemoveFlag != "" || *presetsFlag || *presetSaveFlag != "" || *presetRunFlag != "" || *presetDeleteFlag != "") {
+		fmt.Fprintln(stderr, "Error: --jobs cannot be combined with management commands")
+		return 1
 	}
 	presetCommands := 0
 	if *presetsFlag {
@@ -250,7 +294,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "Error: load preset: %v\n", err)
 				return 1
 			}
-			return Run(append(append([]string(nil), preset.Args...), flagSet.Args()...), stdout, stderr)
+			return run(append(append([]string(nil), preset.Args...), flagSet.Args()...), stdin, stdout, stderr)
 		case *presetDeleteFlag != "":
 			if len(flagSet.Args()) != 0 {
 				fmt.Fprintln(stderr, "Error: --preset-delete does not accept document inputs")
@@ -683,6 +727,16 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	app := application.New(reg, clipboardAdapter)
 	inputArgs := flagSet.Args()
 	remoteSource := ""
+	if *stdinFlag {
+		input, stdinErr := stdininput.Materialize(stdin, *stdinNameFlag)
+		if stdinErr != nil {
+			fmt.Fprintf(stderr, "Error: %v\n", stdinErr)
+			return 1
+		}
+		defer input.Cleanup()
+		inputArgs = []string{input.Path}
+		remoteSource = input.Source
+	}
 	if *watchFolderFlag != "" {
 		if len(inputArgs) != 0 {
 			fmt.Fprintln(stderr, "Error: --watch-folder does not accept a separate document input")
@@ -901,7 +955,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		case autoinput.Path:
 			inputArgs = []string{input.Value}
 		case autoinput.URL:
-			download, err := remoteinput.Fetch(ctx, input.Value)
+			download, err := fetchRemoteInput(ctx, input.Value)
 			if err != nil {
 				fmt.Fprintf(stderr, "Error: %v\n", err)
 				return 1
@@ -1004,6 +1058,15 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		showHelp()
 		return 1
 	}
+	isRemoteURL := strings.Contains(filePath, "://")
+	if isRemoteURL && *manifestFlag != "" {
+		fmt.Fprintln(stderr, "Error: --manifest is unavailable for temporary remote input")
+		return 1
+	}
+	if (*stdinFlag || isRemoteURL) && *searchableFlag && *outputPath == "" {
+		fmt.Fprintln(stderr, "Error: temporary stdin or remote searchable PDF input requires --output")
+		return 1
+	}
 
 	// Parse optional range argument
 	var rangeObj *parser.Range
@@ -1026,10 +1089,30 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	defer cancel()
 
 	// Resolve file path using the resolver
-	resolvedPath, err := fileResolver.Resolve(ctx, filePath)
-	if err != nil {
-		fmt.Fprintf(stderr, "Error: %v\n", err)
-		return 1
+	var resolvedPath string
+	if isRemoteURL {
+		download, fetchErr := fetchRemoteInput(ctx, filePath)
+		if fetchErr != nil {
+			fmt.Fprintf(stderr, "Error: %v\n", fetchErr)
+			return 1
+		}
+		defer download.Cleanup()
+		resolvedPath = download.Path
+		remoteSource = download.Source
+	} else {
+		if candidateInfo, statErr := os.Stat(filePath); statErr == nil && candidateInfo.IsDir() {
+			resolvedPath, err = filepath.Abs(filePath)
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: resolve directory: %v\n", err)
+				return 1
+			}
+		} else {
+			resolvedPath, err = fileResolver.Resolve(ctx, filePath)
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+		}
 	}
 	info, err := os.Stat(resolvedPath)
 	if err != nil {
@@ -1038,6 +1121,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	if !info.IsDir() && info.Size() > security.MaxInputFileSize {
 		fmt.Fprintf(stderr, "Error: file size %d bytes exceeds maximum allowed %d bytes\n", info.Size(), security.MaxInputFileSize)
+		return 1
+	}
+	if !info.IsDir() && *jobsFlag != 1 {
+		fmt.Fprintln(stderr, "Error: --jobs requires a directory input")
 		return 1
 	}
 	if *searchableFlag {
@@ -1102,7 +1189,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		selection := parser.Selection{Smart: *smartFlag, Enhance: *enhanceFlag, Language: *languageFlag, Layout: *layoutFlag}
-		documents, err := extractDocuments(ctx, app, paths, rangeObj, selection)
+		documents, err := extractDocumentsWithJobs(ctx, app, paths, rangeObj, selection, *jobsFlag)
 		if err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return 1
@@ -1495,6 +1582,9 @@ func showHelp() {
 	fmt.Println("    clip --output report.md --manifest report.clip.json report.pdf")
 	fmt.Println("    clip --verify-manifest report.clip.json")
 	fmt.Println("    clip --quality --min-quality 80 --format json --stdout scan.pdf")
+	fmt.Println("    clip https://example.com/public-report.pdf --stdout")
+	fmt.Println("    cat scan.png | clip --stdin --stdin-name scan.png --stdout")
+	fmt.Println("    clip --recursive --jobs 4 --format jsonl --stdout ./documents")
 	fmt.Println("    clip --format jsonl --chunks 1200 --stdout handbook.pdf")
 	fmt.Println("    clip --recursive --output knowledge.md ./documents")
 	fmt.Println()
@@ -1573,22 +1663,77 @@ func showHelp() {
 	fmt.Println("  --verify-manifest   Verify files recorded in an extraction receipt")
 	fmt.Println("  --quality           Score extraction health and explain quality warnings")
 	fmt.Println("  --min-quality <n>   Exit unsuccessfully below the required 0-100 score")
+	fmt.Println("  --stdin             Read one bounded document or text stream from stdin")
+	fmt.Println("  --stdin-name <name> Provide the type-bearing filename for piped input")
+	fmt.Println("  --jobs <count>      Extract a directory with 1-16 ordered workers")
 	fmt.Println()
 	fmt.Println("OCR is built in and works offline; no external tools are required.")
 }
 
 func extractDocuments(ctx context.Context, app *application.Application, paths []string, rangeObj *parser.Range, selection parser.Selection) ([]clipoutput.Document, error) {
+	return extractDocumentsWithJobs(ctx, app, paths, rangeObj, selection, 1)
+}
+
+func extractDocumentsWithJobs(ctx context.Context, app *application.Application, paths []string, rangeObj *parser.Range, selection parser.Selection, jobs int) ([]clipoutput.Document, error) {
+	if jobs < 1 {
+		return nil, fmt.Errorf("parallel jobs must be at least one")
+	}
 	documents := make([]clipoutput.Document, 0, len(paths))
-	for _, path := range paths {
-		result, err := app.ExtractText(ctx, path, rangeObj, selection)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+	if jobs == 1 || len(paths) < 2 {
+		for _, path := range paths {
+			result, err := app.ExtractText(ctx, path, rangeObj, selection)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", path, err)
+			}
+			documents = append(documents, clipoutput.Document{
+				Source: path,
+				Type:   strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."),
+				Text:   result.Text,
+			})
 		}
-		documents = append(documents, clipoutput.Document{
-			Source: path,
-			Type:   strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."),
-			Text:   result.Text,
-		})
+		return documents, nil
+	}
+	if jobs > len(paths) {
+		jobs = len(paths)
+	}
+	documents = make([]clipoutput.Document, len(paths))
+	errorsByIndex := make([]error, len(paths))
+	tasks := make(chan int)
+	var workers sync.WaitGroup
+	workers.Add(jobs)
+	for worker := 0; worker < jobs; worker++ {
+		go func() {
+			defer workers.Done()
+			for index := range tasks {
+				path := paths[index]
+				result, err := app.ExtractText(ctx, path, rangeObj, selection)
+				if err != nil {
+					errorsByIndex[index] = fmt.Errorf("%s: %w", path, err)
+					continue
+				}
+				documents[index] = clipoutput.Document{
+					Source: path,
+					Type:   strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."),
+					Text:   result.Text,
+				}
+			}
+		}()
+	}
+	for index := range paths {
+		select {
+		case tasks <- index:
+		case <-ctx.Done():
+			close(tasks)
+			workers.Wait()
+			return nil, ctx.Err()
+		}
+	}
+	close(tasks)
+	workers.Wait()
+	for _, err := range errorsByIndex {
+		if err != nil {
+			return nil, err
+		}
 	}
 	return documents, nil
 }
@@ -1847,7 +1992,7 @@ func validateOCRLanguage(language string) error {
 }
 
 func completionScript(shell string) (string, error) {
-	flags := "--help --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --summarize --ask --compare --sentences --sensitive --redact --sensitive-types --manifest --verify-manifest --quality --min-quality --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
+	flags := "--help --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --summarize --ask --compare --sentences --sensitive --redact --sensitive-types --manifest --verify-manifest --quality --min-quality --stdin --stdin-name --jobs --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
 	switch strings.ToLower(shell) {
 	case "bash":
 		return "_clip() { COMPREPLY=( $(compgen -W '" + flags + "' -- \"${COMP_WORDS[COMP_CWORD]}\") ); }\ncomplete -F _clip clip\n", nil

@@ -29,7 +29,7 @@ $ clip report.pdf 5-10
 Clip detects the file type automatically, understands document-specific ranges, and performs OCR locally. Your files and extracted text never leave your computer.
 
 > [!IMPORTANT]
-> The latest stable release is **v2.0.0**. The next capabilities are being reviewed in the [v2.1–v3.0 pull requests](#roadmap). Commands marked **Upcoming** below become available after those releases are merged and published.
+> The latest published stable release is **v2.0.0**. Capabilities through **v3.3** are merged on `main`; v4.0 is being reviewed in the [release roadmap](#roadmap). Official installers always install the latest published release.
 
 ## Why Clip
 
@@ -94,6 +94,11 @@ clip --format markdown --stdout spreadsheet.xlsx
 clip --format jsonl --chunks 1200 --output handbook.jsonl handbook.pdf
 clip --recursive --output knowledge.md ./documents
 
+# Pipelines, URLs, and high-throughput batches
+clip https://example.com/public-report.pdf --stdout
+cat scan.png | clip --stdin --stdin-name scan.png --stdout
+clip --recursive --jobs 4 --format jsonl --stdout ./documents
+
 # Inspection and setup
 clip --list workbook.xlsx
 clip --ocr-status
@@ -132,9 +137,9 @@ Ranges use the natural unit for each format:
 | `--version` | Print the installed Clip version |
 | `--help` | Display CLI help |
 
-### Upcoming v2.1–v3.0
+### Available on main and in review
 
-| Option | Purpose | Planned release |
+| Option | Purpose | Version |
 |---|---|---|
 | `--image <file>` | Run explicit layout-aware OCR on an image | v2.1 |
 | `--pdf <file>` | Extract a PDF while preserving its logical layout | v2.1 |
@@ -165,8 +170,12 @@ Ranges use the natural unit for each format:
 | `--verify-manifest <file>` | Detect changed or missing manifest inputs and outputs | v3.2 |
 | `--quality` | Score extraction health and explain likely OCR corruption | v3.3 |
 | `--min-quality <score>` | Fail automation when quality is below a 0-100 threshold | v3.3 |
+| Direct `https://…` input | Securely download and process a public document | v4.0 |
+| `--stdin` | Read one bounded document or text stream from standard input | v4.0 |
+| `--stdin-name <name>` | Supply the filename/type hint required by ZIP-based formats | v4.0 |
+| `--jobs <count>` | Run 1-16 directory extraction workers while preserving output order | v4.0 |
 
-Preview examples from the open release pull requests:
+Examples from merged capabilities and the open v4.0 release pull request:
 
 ```sh
 clip --image receipt.png
@@ -204,6 +213,9 @@ clip --lang hi --enhance scan.png
 clip --preset-save research --smart --enhance --format markdown
 clip --preset-run research report.pdf
 clip --watch-folder ./inbox --output-dir ./processed
+clip https://example.com/public-report.pdf --format markdown --stdout
+cat scan.png | clip --stdin --stdin-name scan.png --enhance --stdout
+clip --recursive --jobs 4 --quality --format json ./scans
 ```
 
 `--make-searchable` defaults to `<name>.searchable.pdf`, skips pages that already contain native text, and never overwrites an existing output file.
@@ -297,7 +309,7 @@ Optional Windows Explorer, macOS Finder, and Linux file-manager templates are av
 
 ## Clipboard Watch OCR
 
-Upcoming in v2.4, `clip --watch` turns the clipboard into an always-ready OCR inbox:
+Merged for v2.4, `clip --watch` turns the clipboard into an always-ready OCR inbox:
 
 ```sh
 clip --watch
@@ -321,7 +333,7 @@ Copy an image first, run the command, and Clip recognizes the current clipboard 
 
 ## Universal Clipboard Input
 
-Upcoming in v2.6, one command chooses the pipeline for you:
+Merged for v2.6, one command chooses the pipeline for you:
 
 ```sh
 clip --auto
@@ -346,7 +358,7 @@ Sensitive clipboard items are rejected before their contents are read. Remote in
 
 ## OCR Intelligence
 
-Upcoming in v2.7, `--enhance` gives difficult scans an adaptive, multi-pass recognition pipeline:
+Merged for v2.7, `--enhance` gives difficult scans an adaptive, multi-pass recognition pipeline:
 
 ```sh
 clip --enhance faded-receipt.jpg
@@ -361,7 +373,7 @@ Enhancement works with image files, scanned PDFs, screen capture, one-shot clipb
 
 ## Local Document Search
 
-Upcoming in v2.8, Clip can turn a directory into a private, offline-searchable library:
+Merged for v2.8, Clip can turn a directory into a private, offline-searchable library:
 
 ```sh
 clip --index ./documents
@@ -382,7 +394,7 @@ The default index lives in the operating system's user configuration directory w
 
 ## Structured Data Extraction
 
-Upcoming in v2.9, Clip turns common business documents into deterministic, machine-readable records:
+Merged for v2.9, Clip turns common business documents into deterministic, machine-readable records:
 
 ```sh
 clip --schema invoice --format json invoice.pdf
@@ -397,7 +409,7 @@ Each field includes its confidence and source line. JSON and JSONL preserve nest
 
 ## OCR Model Packs
 
-Upcoming in v2.10, Clip can add recognition assets without replacing the executable or weakening the bundled Latin model:
+Merged for v2.10, Clip can add recognition assets without replacing the executable or weakening the bundled Latin model:
 
 ```sh
 clip --models
@@ -412,7 +424,7 @@ Each pack is a local directory containing a strict manifest, a detection model, 
 
 ## Workflow Automation
 
-Upcoming in v2.11, frequently used pipelines can be named once and safely reused:
+Merged for v2.11, frequently used pipelines can be named once and safely reused:
 
 ```sh
 clip --preset-save research --smart --enhance --format markdown --stdout
@@ -435,7 +447,7 @@ A private journal records source size and modification time after successful pro
 
 ## Private Document Intelligence
 
-Upcoming in v3.0, Clip can turn one document or a local collection into cited, deterministic insight:
+Merged for v3.0, Clip can turn one document or a local collection into cited, deterministic insight:
 
 ```sh
 clip --summarize --sentences 5 --stdout report.pdf
@@ -466,8 +478,9 @@ The next releases are intentionally kept as focused, independently reviewable pu
 | v3.1 | Sensitive-data detection and local redaction | [#29](https://github.com/upendra7470/clip/pull/29) |
 | v3.2 | Verifiable extraction manifests | [#30](https://github.com/upendra7470/clip/pull/30) |
 | v3.3 | Explainable OCR quality reports and CI gates | [#31](https://github.com/upendra7470/clip/pull/31) |
+| v4.0 | Universal stdin, HTTPS, and parallel pipelines | [#32](https://github.com/upendra7470/clip/pull/32) |
 
-These changes are stacked and should be merged in version order. See the versioned design documents in [`docs/`](docs/), including the [v3.3 quality-gate design](docs/V3.3.md), and the [changelog](CHANGELOG.md) for details.
+Versions through v3.3 are merged. See the versioned design documents in [`docs/`](docs/), including the [v4.0 universal-pipeline design](docs/V4.0.md), and the [changelog](CHANGELOG.md) for details.
 
 ## Build and contribute
 
