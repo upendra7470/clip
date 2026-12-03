@@ -189,6 +189,51 @@ func TestCompletionScript(t *testing.T) {
 	if !bytes.Contains([]byte(script), []byte("--preset-save")) || !bytes.Contains([]byte(script), []byte("--watch-folder")) {
 		t.Fatalf("completion missing v2.11 options: %s", script)
 	}
+	if !bytes.Contains([]byte(script), []byte("--summarize")) || !bytes.Contains([]byte(script), []byte("--ask")) || !bytes.Contains([]byte(script), []byte("--compare")) {
+		t.Fatalf("completion missing v3.0 options: %s", script)
+	}
+}
+
+func TestPrivateIntelligenceCommands(t *testing.T) {
+	root := t.TempDir()
+	report := filepath.Join(root, "report.txt")
+	revised := filepath.Join(root, "revised.txt")
+	if err := os.WriteFile(report, []byte("Revenue grew from subscriptions.\nPayment is due in thirty days.\nThe office chairs are blue."), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(revised, []byte("Revenue grew from renewals.\nPayment is due in forty days."), 0600); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"summary", []string{"--summarize", "--sentences", "2", "--stdout", report}, "report.txt"},
+		{"question", []string{"--ask", "When is payment due?", "--format", "json", "--stdout", report}, `"mode": "question"`},
+		{"comparison", []string{"--compare", revised, "--format", "json", "--stdout", report}, `"similarity"`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if code := Run(test.args, &stdout, &stderr); code != 0 {
+				t.Fatalf("Run() code = %d, stderr = %q", code, stderr.String())
+			}
+			if !strings.Contains(stdout.String(), test.want) {
+				t.Fatalf("stdout = %q, want %q", stdout.String(), test.want)
+			}
+		})
+	}
+}
+
+func TestPrivateIntelligenceRejectsConflictingModes(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"--summarize", "--ask", "question", "report.pdf"}, &stdout, &stderr); code == 0 {
+		t.Fatal("Run() accepted conflicting intelligence modes")
+	}
+	if !strings.Contains(stderr.String(), "choose only one") {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
 }
 
 func TestPresetSaveAndRunWorkflow(t *testing.T) {

@@ -29,7 +29,7 @@ $ clip report.pdf 5-10
 Clip detects the file type automatically, understands document-specific ranges, and performs OCR locally. Your files and extracted text never leave your computer.
 
 > [!IMPORTANT]
-> The latest stable release is **v2.0.0**. The next capabilities are being reviewed in the [v2.1–v2.11 pull requests](#roadmap). Commands marked **Upcoming** below become available after those releases are merged and published.
+> The latest stable release is **v2.0.0**. The next capabilities are being reviewed in the [v2.1–v3.0 pull requests](#roadmap). Commands marked **Upcoming** below become available after those releases are merged and published.
 
 ## Why Clip
 
@@ -39,6 +39,7 @@ Clip detects the file type automatically, understands document-specific ranges, 
 - **Precise extraction**—copy only the pages, slides, rows, lines, sections, or entries you need.
 - **Scanned-PDF intelligence**—combine native text and OCR page by page.
 - **Structured output**—produce plain text, Markdown, JSON, JSONL, or Unicode-safe AI chunks.
+- **Private document intelligence**—summarize, find cited evidence, and compare documents without a cloud model.
 - **Cross-platform**—native binaries for Windows, macOS, Linux x64, and Linux ARM64.
 - **Defensive parsing**—bounded reads, archive limits, image limits, and OCR timeouts protect the host.
 
@@ -131,7 +132,7 @@ Ranges use the natural unit for each format:
 | `--version` | Print the installed Clip version |
 | `--help` | Display CLI help |
 
-### Upcoming v2.1–v2.11
+### Upcoming v2.1–v3.0
 
 | Option | Purpose | Planned release |
 |---|---|---|
@@ -153,6 +154,10 @@ Ranges use the natural unit for each format:
 | `--model-install\|--model-use\|--model-remove` | Manage checksum-verified optional OCR packs | v2.10 |
 | `--preset-save\|--preset-run\|--presets` | Save and apply reusable processing workflows | v2.11 |
 | `--watch-folder <directory>` | Process new or changed documents into a private output directory | v2.11 |
+| `--summarize` | Create an extractive offline summary with source-line citations | v3.0 |
+| `--ask <question>` | Rank supporting passages and refuse answers without evidence | v3.0 |
+| `--compare <file>` | Compare two documents locally and report similarity and distinct terms | v3.0 |
+| `--sentences <count>` | Bound summary sentences or evidence results from 1 to 50 | v3.0 |
 
 Preview examples from the open release pull requests:
 
@@ -178,6 +183,9 @@ clip --search "quarterly revenue" --format json
 clip --schema invoice --format json invoice.pdf
 clip --tables --format csv statement.pdf
 clip --models
+clip --summarize --sentences 5 --stdout report.pdf
+clip --ask "When is payment due?" --format json --stdout contract.pdf
+clip --compare revised.pdf --format markdown --stdout original.pdf
 clip --model-install ./trusted-devanagari-pack
 clip --model-use devanagari
 clip --lang hi --enhance scan.png
@@ -413,6 +421,18 @@ clip --watch-folder ./incoming --output-dir ./processed --once
 
 A private journal records source size and modification time after successful processing. Unchanged files are skipped across restarts; failed files remain eligible for retry; removed sources are cleared from the journal. The output directory must be outside the watched tree, preventing generated files from feeding back into the workflow.
 
+## Private Document Intelligence
+
+Upcoming in v3.0, Clip can turn one document or a local collection into cited, deterministic insight:
+
+```sh
+clip --summarize --sentences 5 --stdout report.pdf
+clip --ask "When is payment due?" --format json --stdout contract.pdf
+clip --compare revised.docx --format markdown --stdout original.docx
+```
+
+Summaries retain source and line citations. Questions return ranked supporting passages—not generated claims—and fail clearly when no evidence is present. Comparison reports shared and distinct terms plus a reproducible similarity score. Every mode runs locally without an API or model server and supports text, Markdown, JSON, JSONL, and CSV output.
+
 ## Roadmap
 
 The next releases are intentionally kept as focused, independently reviewable pull requests:
@@ -430,8 +450,9 @@ The next releases are intentionally kept as focused, independently reviewable pu
 | v2.9 | Deterministic invoices, receipts, forms, and tables | [#25](https://github.com/upendra7470/clip/pull/25) |
 | v2.10 | Checksum-verified multilingual OCR model packs | [#26](https://github.com/upendra7470/clip/pull/26) |
 | v2.11 | Safe presets and restartable folder automation | [#27](https://github.com/upendra7470/clip/pull/27) |
+| v3.0 | Cited, private document intelligence | [#28](https://github.com/upendra7470/clip/pull/28) |
 
-These changes are stacked and should be merged in version order. See the versioned design documents in [`docs/`](docs/), including the [v2.11 automation design](docs/V2.11.md), and the [changelog](CHANGELOG.md) for details.
+These changes are stacked and should be merged in version order. See the versioned design documents in [`docs/`](docs/), including the [v3.0 private-intelligence design](docs/V3.0.md), and the [changelog](CHANGELOG.md) for details.
 
 ## Build and contribute
 
