@@ -4,7 +4,7 @@ go 1.26.11
 
 require (
 	github.com/godbus/dbus/v5 v5.2.4
-	github.com/jezek/xgb v1.3.0
+	github.com/jezek/xgb v1.3.1
 	github.com/ledongthuc/pdf v0.0.0-20250511090121-5959a4027728
 	github.com/pdfcpu/pdfcpu v0.16.4
 	github.com/richardlehane/mscfb v1.0.9
