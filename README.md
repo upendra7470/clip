@@ -66,6 +66,8 @@ clip --version
 clip --ocr-status
 ```
 
+Once you install a release with the updater, run `clip update` for a manual upgrade or `clip update --enable` to opt into background updates.
+
 Prefer a manual installation? Download the correct binary and its checksum from [GitHub Releases](https://github.com/upendra7470/clip/releases/latest). See the [complete installation guide](INSTALLATION.md) for custom locations, `PATH` setup, checksum verification, and uninstall instructions.
 
 ## Quick start
