@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -37,6 +38,7 @@ import (
 	"github.com/upendra7470/clip/internal/searchindex"
 	"github.com/upendra7470/clip/internal/security"
 	"github.com/upendra7470/clip/internal/sensitive"
+	"github.com/upendra7470/clip/internal/stdininput"
 	"github.com/upendra7470/clip/internal/structured"
 	"github.com/upendra7470/clip/parsers/csv"
 	"github.com/upendra7470/clip/parsers/docx"
@@ -63,13 +65,21 @@ var version = "dev"
 var captureScreen = screencapture.Capture
 var readClipboardSnapshot = clipboard.ReadSnapshot
 var defaultPresetStore = automation.DefaultStore
+var fetchRemoteInput = remoteinput.Fetch
 
 func Run(args []string, stdout, stderr io.Writer) int {
+	return run(args, os.Stdin, stdout, stderr)
+}
+
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// Create a new FlagSet to avoid flag redefinition
 	flagSet := flag.NewFlagSet("clip", flag.ContinueOnError)
+	flagSet.SetOutput(stderr)
+	flagSet.Usage = func() { showBriefUsage(stderr) }
 
 	// Parse command line flags
 	helpFlag := flagSet.Bool("help", false, "Show help message")
+	helpAllFlag := flagSet.Bool("help-all", false, "List all command-line options")
 	hFlag := flagSet.Bool("h", false, "Show help message")
 	versionFlag := flagSet.Bool("version", false, "Show version information")
 	listFlag := flagSet.Bool("list", false, "List document units (pages, sections, slides, etc.)")
@@ -82,7 +92,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	smartFlag := flagSet.Bool("smart", false, "Enable OCR cleanup and structure-preserving Markdown output")
 	enhanceFlag := flagSet.Bool("enhance", false, "Use multi-pass preprocessing for difficult OCR")
 	recursiveFlag := flagSet.Bool("recursive", false, "Process supported files in subdirectories")
-	languageFlag := flagSet.String("lang", "auto", "OCR language hint: auto, latin, en, fr, de, es, it, pt, or nl")
+	languageFlag := flagSet.String("lang", "auto", "OCR language from an installed model pack")
 	completionFlag := flagSet.String("completion", "", "Print shell completion: bash, zsh, fish, or powershell")
 	imageFlag := flagSet.Bool("image", false, "Extract an image with layout-aware OCR")
 	pdfFlag := flagSet.Bool("pdf", false, "Extract a PDF while preserving its layout")
@@ -122,16 +132,22 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	verifyManifestFlag := flagSet.String("verify-manifest", "", "Verify inputs and output recorded in a manifest")
 	qualityFlag := flagSet.Bool("quality", false, "Report deterministic extraction and OCR quality")
 	minQualityFlag := flagSet.Float64("min-quality", 0, "Fail when the overall quality score is below 0-100")
+	stdinFlag := flagSet.Bool("stdin", false, "Read one document or text stream from standard input")
+	stdinNameFlag := flagSet.String("stdin-name", "", "Filename hint for stdin, required for ZIP-based formats")
+	jobsFlag := flagSet.Int("jobs", 1, "Parallel workers for directory extraction (1-16)")
 	err := flagSet.Parse(args)
 	if err != nil {
-		fmt.Fprintf(stderr, "Error parsing flags: %v\n", err)
 		return 1
 	}
 	schemaValue := strings.ToLower(strings.TrimSpace(*schemaFlag))
 
 	// Show help if requested
+	if *helpAllFlag {
+		showAllOptions(stdout, flagSet)
+		return 0
+	}
 	if *helpFlag || *hFlag {
-		showHelp()
+		showHelp(stdout)
 		return 0
 	}
 
@@ -169,6 +185,40 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprint(stdout, script)
 		return 0
+	}
+	if *jobsFlag < 1 || *jobsFlag > 16 {
+		fmt.Fprintln(stderr, "Error: --jobs must be between 1 and 16")
+		return 1
+	}
+	if *stdinNameFlag != "" && !*stdinFlag {
+		fmt.Fprintln(stderr, "Error: --stdin-name requires --stdin")
+		return 1
+	}
+	if *stdinFlag {
+		if len(flagSet.Args()) != 0 {
+			fmt.Fprintln(stderr, "Error: --stdin does not accept a separate filename or range")
+			return 1
+		}
+		if *autoFlag || *clipboardFlag || *watchFlag || *screenFlag || *indexFlag || *searchFlag != "" || *watchFolderFlag != "" || *listFlag || *inspectFlag || *modelsFlag || *modelInstallFlag != "" || *modelUseFlag != "" || *modelRemoveFlag != "" || *presetsFlag || *presetSaveFlag != "" || *presetRunFlag != "" || *presetDeleteFlag != "" {
+			fmt.Fprintln(stderr, "Error: --stdin cannot be combined with another input mode or inspection")
+			return 1
+		}
+		if *manifestFlag != "" {
+			fmt.Fprintln(stderr, "Error: --manifest is unavailable for temporary stdin input")
+			return 1
+		}
+		if *jobsFlag != 1 {
+			fmt.Fprintln(stderr, "Error: --jobs applies to directory extraction, not --stdin")
+			return 1
+		}
+	}
+	if *jobsFlag != 1 && (*autoFlag || *clipboardFlag || *watchFlag || *screenFlag || *indexFlag || *searchFlag != "" || *watchFolderFlag != "" || *searchableFlag || *listFlag || *inspectFlag) {
+		fmt.Fprintln(stderr, "Error: --jobs applies only to directory extraction")
+		return 1
+	}
+	if *jobsFlag != 1 && (*modelsFlag || *modelInstallFlag != "" || *modelUseFlag != "" || *modelRemoveFlag != "" || *presetsFlag || *presetSaveFlag != "" || *presetRunFlag != "" || *presetDeleteFlag != "") {
+		fmt.Fprintln(stderr, "Error: --jobs cannot be combined with management commands")
+		return 1
 	}
 	presetCommands := 0
 	if *presetsFlag {
@@ -250,7 +300,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "Error: load preset: %v\n", err)
 				return 1
 			}
-			return Run(append(append([]string(nil), preset.Args...), flagSet.Args()...), stdout, stderr)
+			return run(append(append([]string(nil), preset.Args...), flagSet.Args()...), stdin, stdout, stderr)
 		case *presetDeleteFlag != "":
 			if len(flagSet.Args()) != 0 {
 				fmt.Fprintln(stderr, "Error: --preset-delete does not accept document inputs")
@@ -683,6 +733,16 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	app := application.New(reg, clipboardAdapter)
 	inputArgs := flagSet.Args()
 	remoteSource := ""
+	if *stdinFlag {
+		input, stdinErr := stdininput.Materialize(stdin, *stdinNameFlag)
+		if stdinErr != nil {
+			fmt.Fprintf(stderr, "Error: %v\n", stdinErr)
+			return 1
+		}
+		defer input.Cleanup()
+		inputArgs = []string{input.Path}
+		remoteSource = input.Source
+	}
 	if *watchFolderFlag != "" {
 		if len(inputArgs) != 0 {
 			fmt.Fprintln(stderr, "Error: --watch-folder does not accept a separate document input")
@@ -901,7 +961,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		case autoinput.Path:
 			inputArgs = []string{input.Value}
 		case autoinput.URL:
-			download, err := remoteinput.Fetch(ctx, input.Value)
+			download, err := fetchRemoteInput(ctx, input.Value)
 			if err != nil {
 				fmt.Fprintf(stderr, "Error: %v\n", err)
 				return 1
@@ -993,7 +1053,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 
 	// Handle file argument
 	if len(inputArgs) == 0 {
-		showHelp()
+		showBriefUsage(stderr)
 		return 1
 	}
 
@@ -1001,7 +1061,16 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	filePath, rangeArg := getFilePathAndRangeFromArgs(inputArgs)
 	if filePath == "" {
 		fmt.Fprintf(stderr, "No file specified\n")
-		showHelp()
+		showBriefUsage(stderr)
+		return 1
+	}
+	isRemoteURL := strings.Contains(filePath, "://")
+	if isRemoteURL && *manifestFlag != "" {
+		fmt.Fprintln(stderr, "Error: --manifest is unavailable for temporary remote input")
+		return 1
+	}
+	if (*stdinFlag || isRemoteURL) && *searchableFlag && *outputPath == "" {
+		fmt.Fprintln(stderr, "Error: temporary stdin or remote searchable PDF input requires --output")
 		return 1
 	}
 
@@ -1011,7 +1080,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		parsedRange, err := parser.ParseRange(rangeArg)
 		if err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
-			showHelp()
+			showBriefUsage(stderr)
 			return 1
 		}
 		rangeObj = &parsedRange
@@ -1026,10 +1095,30 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	defer cancel()
 
 	// Resolve file path using the resolver
-	resolvedPath, err := fileResolver.Resolve(ctx, filePath)
-	if err != nil {
-		fmt.Fprintf(stderr, "Error: %v\n", err)
-		return 1
+	var resolvedPath string
+	if isRemoteURL {
+		download, fetchErr := fetchRemoteInput(ctx, filePath)
+		if fetchErr != nil {
+			fmt.Fprintf(stderr, "Error: %v\n", fetchErr)
+			return 1
+		}
+		defer download.Cleanup()
+		resolvedPath = download.Path
+		remoteSource = download.Source
+	} else {
+		if candidateInfo, statErr := os.Stat(filePath); statErr == nil && candidateInfo.IsDir() {
+			resolvedPath, err = filepath.Abs(filePath)
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: resolve directory: %v\n", err)
+				return 1
+			}
+		} else {
+			resolvedPath, err = fileResolver.Resolve(ctx, filePath)
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+		}
 	}
 	info, err := os.Stat(resolvedPath)
 	if err != nil {
@@ -1038,6 +1127,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	if !info.IsDir() && info.Size() > security.MaxInputFileSize {
 		fmt.Fprintf(stderr, "Error: file size %d bytes exceeds maximum allowed %d bytes\n", info.Size(), security.MaxInputFileSize)
+		return 1
+	}
+	if !info.IsDir() && *jobsFlag != 1 {
+		fmt.Fprintln(stderr, "Error: --jobs requires a directory input")
 		return 1
 	}
 	if *searchableFlag {
@@ -1102,7 +1195,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		selection := parser.Selection{Smart: *smartFlag, Enhance: *enhanceFlag, Language: *languageFlag, Layout: *layoutFlag}
-		documents, err := extractDocuments(ctx, app, paths, rangeObj, selection)
+		documents, err := extractDocumentsWithJobs(ctx, app, paths, rangeObj, selection, *jobsFlag)
 		if err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return 1
@@ -1450,145 +1543,127 @@ func (r *realClipboard) CopyRich(plainText, html string) error {
 	return clipboard.CopyRich(plainText, html)
 }
 
-func showHelp() {
-	fmt.Println("Clip - Copy text from documents to your clipboard")
-	fmt.Println()
-	fmt.Println("Usage:")
-	fmt.Println("    clip <filename>")
-	fmt.Println("    clip <filename> <range>")
-	fmt.Println()
-	fmt.Println("Examples:")
-	fmt.Println("    clip report.pdf")
-	fmt.Println("    clip report.pdf 5-10")
-	fmt.Println("    clip \"The Brain.docx\" 1-3")
-	fmt.Println("    clip presentation.pptx 2-5")
-	fmt.Println("    clip spreadsheet.xlsx 2-10")
-	fmt.Println("    clip --smart scanned.pdf")
-	fmt.Println("    clip --image receipt.png")
-	fmt.Println("    clip --pdf --layout exact report.pdf")
-	fmt.Println("    clip --screen")
-	fmt.Println("    clip --screen --format markdown --stdout")
-	fmt.Println("    clip --rich --pdf report.pdf")
-	fmt.Println("    clip --make-searchable scanned.pdf")
-	fmt.Println("    clip --make-searchable --output archive.pdf scanned.pdf")
-	fmt.Println("    clip --watch")
-	fmt.Println("    clip --watch --smart --rich")
-	fmt.Println("    clip --clipboard")
-	fmt.Println("    clip --clipboard --smart --stdout")
-	fmt.Println("    clip --auto")
-	fmt.Println("    clip --auto --smart --format json --stdout")
-	fmt.Println("    clip --enhance difficult-scan.png")
-	fmt.Println("    clip --screen --enhance --layout exact")
-	fmt.Println("    clip --index ./documents")
-	fmt.Println("    clip --search \"payment terms\"")
-	fmt.Println("    clip --search \"quarterly revenue\" --format json --stdout")
-	fmt.Println("    clip --schema invoice --format json invoice.pdf")
-	fmt.Println("    clip --tables --format csv statement.pdf")
-	fmt.Println("    clip --preset-save research --smart --enhance --format markdown")
-	fmt.Println("    clip --preset-run research report.pdf")
-	fmt.Println("    clip --watch-folder ./inbox --output-dir ./processed --once")
-	fmt.Println("    clip --summarize --sentences 5 --stdout report.pdf")
-	fmt.Println("    clip --ask \"When is payment due?\" --stdout contract.pdf")
-	fmt.Println("    clip --compare revised.pdf --format markdown --stdout original.pdf")
-	fmt.Println("    clip --sensitive --format json --stdout customer-list.xlsx")
-	fmt.Println("    clip --redact --sensitive-types email,phone --output safe.txt notes.pdf")
-	fmt.Println("    clip --output report.md --manifest report.clip.json report.pdf")
-	fmt.Println("    clip --verify-manifest report.clip.json")
-	fmt.Println("    clip --quality --min-quality 80 --format json --stdout scan.pdf")
-	fmt.Println("    clip --format jsonl --chunks 1200 --stdout handbook.pdf")
-	fmt.Println("    clip --recursive --output knowledge.md ./documents")
-	fmt.Println()
-	fmt.Println("Clip searches common locations when only a filename is provided.")
-	fmt.Println()
-	fmt.Println("Supported formats and their range units:")
-	fmt.Println("  DOCX      -> sections")
-	fmt.Println("  PPT/PPTX  -> slides")
-	fmt.Println("  ODT       -> paragraphs")
-	fmt.Println("  RTF       -> paragraphs")
-	fmt.Println("  TXT       -> lines")
-	fmt.Println("  Markdown  -> blocks")
-	fmt.Println("  CSV       -> rows")
-	fmt.Println("  XLSX      -> rows")
-	fmt.Println("  ODS       -> rows")
-	fmt.Println("  JSON      -> entries")
-	fmt.Println("  XML       -> entries")
-	fmt.Println("  HTML      -> blocks")
-	fmt.Println("  YAML      -> values")
-	fmt.Println("  Images    -> OCR (PNG, JPEG, GIF, BMP, TIFF, WebP)")
-	fmt.Println()
-	fmt.Println("Additional commands:")
-	fmt.Println("  clip --version")
-	fmt.Println("  clip --help")
-	fmt.Println("  clip --ocr-status")
-	fmt.Println("  clip --completion bash|zsh|fish|powershell")
-	fmt.Println("  clip --models")
-	fmt.Println("  clip --model-install <directory>")
-	fmt.Println("  clip --model-use <name>")
-	fmt.Println("  clip --model-remove <name>")
-	fmt.Println()
-	fmt.Println("Advanced OCR and workflow options:")
-	fmt.Println("  --smart             Clean OCR and preserve structure as Markdown")
-	fmt.Println("  --enhance           Run adaptive multi-pass OCR for difficult scans")
-	fmt.Println("  --image             Run layout-aware OCR on an image")
-	fmt.Println("  --pdf               Preserve the spatial layout of a PDF")
-	fmt.Println("  --layout <mode>     auto, plain, or exact")
-	fmt.Println("  --screen            Select a screen region, OCR it, and copy the text")
-	fmt.Println("  --rich              Copy formatted text with a plain-text fallback")
-	fmt.Println("  --make-searchable   Preserve a PDF and add an invisible OCR text layer")
-	fmt.Println("  --watch             OCR each image copied to the clipboard until stopped")
-	fmt.Println("  --clipboard         OCR the current clipboard image once and exit")
-	fmt.Println("  --auto              Detect and process a clipboard image, path, URL, or text")
-	fmt.Println("  --index             Build or update the private local document index")
-	fmt.Println("  --search <query>    Search the local document index")
-	fmt.Println("  --library <file>    Select a local index file")
-	fmt.Println("  --limit <count>     Limit search results (default 20)")
-	fmt.Println("  --schema <name>     Extract invoice, receipt, form, or table data")
-	fmt.Println("  --tables            Extract tabular rows (alias for --schema table)")
-	fmt.Println("  --format <format>   text, markdown, json, jsonl, or csv")
-	fmt.Println("  --chunks <size>     Create AI-ready chunks")
-	fmt.Println("  --output <file>     Write to a file instead of clipboard")
-	fmt.Println("  --stdout            Print extracted content")
-	fmt.Println("  --recursive         Process directories recursively")
-	fmt.Println("  --lang <hint>       Select a language from the installed OCR model packs")
-	fmt.Println("  --models            List built-in and installed OCR model packs")
-	fmt.Println("  --model-install     Verify and install a local OCR model pack")
-	fmt.Println("  --model-use         Activate an installed pack for --lang auto")
-	fmt.Println("  --model-remove      Remove an optional installed model pack")
-	fmt.Println("  --presets           List saved workflow presets")
-	fmt.Println("  --preset-save       Save current processing options")
-	fmt.Println("  --preset-run        Apply a saved preset to an input")
-	fmt.Println("  --preset-delete     Delete a saved preset")
-	fmt.Println("  --watch-folder      Process new and changed documents in a folder")
-	fmt.Println("  --output-dir        Destination directory for folder automation")
-	fmt.Println("  --once              Run one folder pass and exit")
-	fmt.Println("  --interval          Folder scan interval (default 2s)")
-	fmt.Println("  --summarize         Create a cited extractive summary fully offline")
-	fmt.Println("  --ask <question>    Find and rank supporting evidence with citations")
-	fmt.Println("  --compare <file>    Compare two documents by private local analysis")
-	fmt.Println("  --sentences <count> Limit summary or evidence results (default 5)")
-	fmt.Println("  --sensitive         Report sensitive values using masked previews")
-	fmt.Println("  --redact            Replace sensitive values in extracted content")
-	fmt.Println("  --sensitive-types   card,email,ip,phone, or all (default all)")
-	fmt.Println("  --manifest <file>   Write hashes and extraction options to a receipt")
-	fmt.Println("  --verify-manifest   Verify files recorded in an extraction receipt")
-	fmt.Println("  --quality           Score extraction health and explain quality warnings")
-	fmt.Println("  --min-quality <n>   Exit unsuccessfully below the required 0-100 score")
-	fmt.Println()
-	fmt.Println("OCR is built in and works offline; no external tools are required.")
+const usageLine = "Usage: clip [options] <file | directory | HTTPS URL> [range]"
+
+func showBriefUsage(w io.Writer) {
+	fmt.Fprintln(w, usageLine)
+	fmt.Fprintln(w, "Run clip --help for examples or clip --help-all for every option.")
+}
+
+func showHelp(w io.Writer) {
+	fmt.Fprintln(w, "Clip extracts text from documents and scans and copies it to your clipboard.")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, usageLine)
+	fmt.Fprint(w, `       clip [options] --stdin
+       clip --screen
+
+Place options before the input. A range selects pages, slides, rows or other
+units depending on the file type. Use --inspect to list a document's units.
+
+Examples
+  clip report.pdf 2-5
+  clip --enhance --stdout receipt.png
+  clip --format markdown --output notes.md notes.docx
+  clip --jobs 4 --recursive --format jsonl --stdout ./documents
+  clip --stdout https://raw.githubusercontent.com/upendra7470/clip/main/CHANGELOG.md
+
+Common options
+  --stdout             Print extracted text
+  --output <file>      Write the result to a file
+  --format <format>    text, markdown, json, jsonl or csv
+  --screen             Extract text from a selected screen region
+  --stdin-name <name>  Specify the file type with a name such as report.docx
+                       when reading from --stdin
+  --ocr-status         Check the bundled OCR engine
+  --version            Show the installed version
+  -h, --help           Show this guide
+  --help-all           List every option and its default where applicable
+`)
+}
+
+func showAllOptions(w io.Writer, flags *flag.FlagSet) {
+	fmt.Fprintln(w, usageLine)
+	fmt.Fprintln(w, "\nOptions")
+	flags.VisitAll(func(f *flag.Flag) {
+		valueName, description := flag.UnquoteUsage(f)
+		label := "--" + f.Name
+		if f.Name == "h" {
+			label = "-h"
+		}
+		if valueName != "" {
+			label += " <" + valueName + ">"
+		}
+		if f.DefValue != "" && f.DefValue != "false" {
+			description += " (default " + f.DefValue + ")"
+		}
+		fmt.Fprintf(w, "  %-28s %s\n", label, description)
+	})
 }
 
 func extractDocuments(ctx context.Context, app *application.Application, paths []string, rangeObj *parser.Range, selection parser.Selection) ([]clipoutput.Document, error) {
+	return extractDocumentsWithJobs(ctx, app, paths, rangeObj, selection, 1)
+}
+
+func extractDocumentsWithJobs(ctx context.Context, app *application.Application, paths []string, rangeObj *parser.Range, selection parser.Selection, jobs int) ([]clipoutput.Document, error) {
+	if jobs < 1 {
+		return nil, fmt.Errorf("parallel jobs must be at least one")
+	}
 	documents := make([]clipoutput.Document, 0, len(paths))
-	for _, path := range paths {
-		result, err := app.ExtractText(ctx, path, rangeObj, selection)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+	if jobs == 1 || len(paths) < 2 {
+		for _, path := range paths {
+			result, err := app.ExtractText(ctx, path, rangeObj, selection)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", path, err)
+			}
+			documents = append(documents, clipoutput.Document{
+				Source: path,
+				Type:   strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."),
+				Text:   result.Text,
+			})
 		}
-		documents = append(documents, clipoutput.Document{
-			Source: path,
-			Type:   strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."),
-			Text:   result.Text,
-		})
+		return documents, nil
+	}
+	if jobs > len(paths) {
+		jobs = len(paths)
+	}
+	documents = make([]clipoutput.Document, len(paths))
+	errorsByIndex := make([]error, len(paths))
+	tasks := make(chan int)
+	var workers sync.WaitGroup
+	workers.Add(jobs)
+	for worker := 0; worker < jobs; worker++ {
+		go func() {
+			defer workers.Done()
+			for index := range tasks {
+				path := paths[index]
+				result, err := app.ExtractText(ctx, path, rangeObj, selection)
+				if err != nil {
+					errorsByIndex[index] = fmt.Errorf("%s: %w", path, err)
+					continue
+				}
+				documents[index] = clipoutput.Document{
+					Source: path,
+					Type:   strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."),
+					Text:   result.Text,
+				}
+			}
+		}()
+	}
+	for index := range paths {
+		select {
+		case tasks <- index:
+		case <-ctx.Done():
+			close(tasks)
+			workers.Wait()
+			return nil, ctx.Err()
+		}
+	}
+	close(tasks)
+	workers.Wait()
+	for _, err := range errorsByIndex {
+		if err != nil {
+			return nil, err
+		}
 	}
 	return documents, nil
 }
@@ -1847,7 +1922,7 @@ func validateOCRLanguage(language string) error {
 }
 
 func completionScript(shell string) (string, error) {
-	flags := "--help --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --summarize --ask --compare --sentences --sensitive --redact --sensitive-types --manifest --verify-manifest --quality --min-quality --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
+	flags := "--help --help-all --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --summarize --ask --compare --sentences --sensitive --redact --sensitive-types --manifest --verify-manifest --quality --min-quality --stdin --stdin-name --jobs --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
 	switch strings.ToLower(shell) {
 	case "bash":
 		return "_clip() { COMPREPLY=( $(compgen -W '" + flags + "' -- \"${COMP_WORDS[COMP_CWORD]}\") ); }\ncomplete -F _clip clip\n", nil

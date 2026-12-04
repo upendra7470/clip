@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Bounded stdin document ingestion with automatic text, PDF, RTF, and image detection plus explicit ZIP-format filename hints
+- Direct public HTTPS document extraction through the existing redirect, DNS, network-range, size, and content-type protections
+- Ordered parallel directory extraction with `--jobs 1-16`
 - Deterministic extraction-quality reports with explainable text-health metrics and per-document warnings
 - CI-friendly `--min-quality` gates with bounded 0-100 scores and non-zero failure behavior
 - Private extraction manifests containing SHA-256 input/output hashes, normalized options, sizes, timestamps, and tool version
@@ -86,6 +89,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Explicit directory paths now reach the batch pipeline instead of being rejected by single-file resolution
 - Markdown beginning with `[` is no longer misclassified as JSON
 - HTML beginning with `<` is no longer misclassified as XML
 - `--list` and `--inspect` return a failure status when inspection fails
