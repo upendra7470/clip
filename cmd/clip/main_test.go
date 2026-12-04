@@ -18,6 +18,7 @@ import (
 	clipoutput "github.com/upendra7470/clip/internal/output"
 	"github.com/upendra7470/clip/internal/parser"
 	"github.com/upendra7470/clip/internal/registry"
+	"github.com/upendra7470/clip/internal/remoteinput"
 	"github.com/upendra7470/clip/internal/screencapture"
 	"github.com/upendra7470/clip/internal/security"
 	"github.com/upendra7470/clip/parsers/ocr"
@@ -151,6 +152,41 @@ func TestBatchFilesRespectsRecursiveFlag(t *testing.T) {
 	}
 }
 
+func TestHelpThroughRun(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want []string
+		fail bool
+	}{
+		{"short", []string{"--help"}, []string{"Usage:", "--help-all", "--stdout https://"}, false},
+		{"alias", []string{"-h"}, []string{"Usage:", "--help-all"}, false},
+		{"reference", []string{"--help-all"}, []string{"--compare", "--min-quality", "--stdin-name", "--watch-folder"}, false},
+		{"no input", nil, []string{"Usage:", "clip --help"}, true},
+		{"unknown option", []string{"--bad-option"}, []string{"flag provided but not defined", "clip --help"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := Run(tc.args, &stdout, &stderr)
+			if (code != 0) != tc.fail {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+			}
+			message, other := stdout.String(), stderr.String()
+			if tc.fail {
+				message, other = other, message
+			}
+			if other != "" {
+				t.Errorf("unexpected output on the other stream: %q", other)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(message, want) {
+					t.Errorf("missing %q in %q", want, message)
+				}
+			}
+		})
+	}
+}
+
 func TestCompletionScript(t *testing.T) {
 	script, err := completionScript("powershell")
 	if err != nil {
@@ -200,6 +236,89 @@ func TestCompletionScript(t *testing.T) {
 	}
 	if !bytes.Contains([]byte(script), []byte("--quality")) || !bytes.Contains([]byte(script), []byte("--min-quality")) {
 		t.Fatalf("completion missing v3.3 options: %s", script)
+	}
+	if !bytes.Contains([]byte(script), []byte("--stdin")) || !bytes.Contains([]byte(script), []byte("--stdin-name")) || !bytes.Contains([]byte(script), []byte("--jobs")) {
+		t.Fatalf("completion missing v4.0 options: %s", script)
+	}
+}
+
+func TestStdinTextPipeline(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"--stdin", "--stdin-name", "notes.txt", "--stdout"}, strings.NewReader("piped private text"), &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("run code = %d, stderr = %q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "piped private text") {
+		t.Fatalf("stdout = %q", stdout.String())
+	}
+}
+
+func TestParallelDirectoryExtractionPreservesOrder(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"c.txt", "a.txt", "b.txt"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(strings.TrimSuffix(name, ".txt")), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"--jobs", "3", "--format", "json", "--stdout", root}, strings.NewReader(""), &stdout, &stderr); code != 0 {
+		t.Fatalf("run code = %d, stderr = %q", code, stderr.String())
+	}
+	var payload struct {
+		Documents []struct {
+			Source string `json:"source"`
+			Text   string `json:"text"`
+		} `json:"documents"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &payload); err != nil {
+		t.Fatalf("decode output: %v\n%s", err, stdout.String())
+	}
+	if len(payload.Documents) != 3 || payload.Documents[0].Text != "a" || payload.Documents[1].Text != "b" || payload.Documents[2].Text != "c" {
+		t.Fatalf("documents = %#v", payload.Documents)
+	}
+}
+
+func TestDirectURLRequiresHTTPS(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"--stdout", "http://example.com/report.pdf"}, strings.NewReader(""), &stdout, &stderr); code == 0 {
+		t.Fatal("run accepted an insecure remote URL")
+	}
+	if !strings.Contains(stderr.String(), "requires an https URL") {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
+}
+
+func TestDirectHTTPSInputUsesRemotePipeline(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "remote.txt")
+	if err := os.WriteFile(path, []byte("remote document"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	previous := fetchRemoteInput
+	fetchRemoteInput = func(context.Context, string) (remoteinput.Download, error) {
+		return remoteinput.Download{Path: path, Source: "https://example.com/final.txt"}, nil
+	}
+	t.Cleanup(func() { fetchRemoteInput = previous })
+
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"--format", "json", "--stdout", "https://example.com/input.txt"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
+		t.Fatalf("run code = %d, stderr = %q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), `"source": "https://example.com/final.txt"`) || !strings.Contains(stdout.String(), `"text": "remote document"`) {
+		t.Fatalf("stdout = %q", stdout.String())
+	}
+}
+
+func TestJobsRejectsSingleFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "one.txt")
+	if err := os.WriteFile(path, []byte("one"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"--jobs", "2", "--stdout", path}, strings.NewReader(""), &stdout, &stderr); code == 0 {
+		t.Fatal("run accepted --jobs for a file")
+	}
+	if !strings.Contains(stderr.String(), "requires a directory") {
+		t.Fatalf("stderr = %q", stderr.String())
 	}
 }
 
