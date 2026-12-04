@@ -152,6 +152,41 @@ func TestBatchFilesRespectsRecursiveFlag(t *testing.T) {
 	}
 }
 
+func TestHelpThroughRun(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want []string
+		fail bool
+	}{
+		{"short", []string{"--help"}, []string{"Usage:", "--help-all", "--stdout https://"}, false},
+		{"alias", []string{"-h"}, []string{"Usage:", "--help-all"}, false},
+		{"reference", []string{"--help-all"}, []string{"--compare", "--min-quality", "--stdin-name", "--watch-folder"}, false},
+		{"no input", nil, []string{"Usage:", "clip --help"}, true},
+		{"unknown option", []string{"--bad-option"}, []string{"flag provided but not defined", "clip --help"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := Run(tc.args, &stdout, &stderr)
+			if (code != 0) != tc.fail {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+			}
+			message, other := stdout.String(), stderr.String()
+			if tc.fail {
+				message, other = other, message
+			}
+			if other != "" {
+				t.Errorf("unexpected output on the other stream: %q", other)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(message, want) {
+					t.Errorf("missing %q in %q", want, message)
+				}
+			}
+		})
+	}
+}
+
 func TestCompletionScript(t *testing.T) {
 	script, err := completionScript("powershell")
 	if err != nil {
