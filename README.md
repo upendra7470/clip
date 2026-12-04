@@ -32,7 +32,7 @@ For manual downloads, a custom install directory, or removal instructions, see t
 
 ## Quick start
 
-These examples work with the published **v2.0.0** release. Put options before the filename and the optional range after it.
+Put options before the filename and the optional range after it.
 
 ```sh
 clip report.pdf 5-10                         # Copy pages 5 through 10
@@ -55,9 +55,9 @@ Ranges follow the input format. For a presentation, `clip "Q4 review.pptx" 3-5` 
 
 The bundled OCR model reads printed Latin-script text. For scanned PDFs, recognition quality depends on the resolution and legibility of the original scan.
 
-## Features by version
+## Features
 
-The installer delivers [v2.0.0](https://github.com/upendra7470/clip/releases/tag/v2.0.0). Source on `main` includes the [v4.0 pipeline commands](docs/V4.0.md) below. Run `clip --help` to see the options in your copy.
+See the [latest release](https://github.com/upendra7470/clip/releases/latest) for installers and release notes. Run `clip --help` to see the options in your copy.
 
 | Task | Example | Guide |
 |---|---|---|
@@ -71,7 +71,7 @@ The installer delivers [v2.0.0](https://github.com/upendra7470/clip/releases/tag
 | Record and check file integrity | `clip --output report.txt --manifest receipt.json report.pdf` | [Extraction manifests](docs/V3.2.md) |
 | Check extraction quality in a script | `clip --quality --min-quality 80 --stdout scan.pdf` | [Quality reports](docs/V3.3.md) |
 
-### v4.0 preview
+### v4.0 pipelines
 
 Read a PDF from another process, extract a public HTTPS document, or process a folder with several workers. Parallel batches keep their results in sorted path order.
 

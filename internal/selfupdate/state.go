@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -138,5 +139,20 @@ func (state State) Apply(version string, automatic bool) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	return githubReleases().update(ctx, state.executable, version)
+	result := CheckResult{CheckedAt: time.Now().UTC()}
+	tag, updateErr := githubReleases().update(ctx, state.executable, version)
+	result.Installed = tag
+	if updateErr != nil {
+		var requestErr *url.Error
+		if errors.As(updateErr, &requestErr) {
+			// Redirects can contain signed asset URLs. Keep them out of persisted diagnostics.
+			result.Failure = "Could not complete the GitHub release request"
+		} else {
+			result.Failure = updateErr.Error()
+		}
+	}
+	if err := state.saveResult(result); err != nil && tag == "" {
+		return tag, errors.Join(updateErr, fmt.Errorf("saving update status: %w", err))
+	}
+	return tag, updateErr
 }

@@ -189,3 +189,26 @@ func TestUpdateLockExcludesAnotherProcessHandle(t *testing.T) {
 		t.Fatal("acquired an already-held update lock")
 	}
 }
+
+func TestUpdateHistoryTracksOnlyThisInstallation(t *testing.T) {
+	state := State{directory: t.TempDir(), executable: "clip"}
+	other := State{directory: state.directory, executable: "other-clip"}
+	now := time.Date(2026, time.December, 4, 10, 20, 0, 0, time.UTC)
+	records := []CheckResult{
+		{CheckedAt: now, Failure: "release binary failed SHA-256 verification"},
+		{CheckedAt: now.Add(time.Minute), Installed: "v4.0.0"},
+	}
+	for _, want := range records {
+		if err := state.saveResult(want); err != nil {
+			t.Fatal(err)
+		}
+		got, err := state.LastResult()
+		if err != nil || got != want {
+			t.Fatalf("history = %#v, want %#v, error = %v", got, want, err)
+		}
+	}
+	got, err := other.LastResult()
+	if err != nil || !got.CheckedAt.IsZero() {
+		t.Fatalf("another installation reported history %#v, error = %v", got, err)
+	}
+}
