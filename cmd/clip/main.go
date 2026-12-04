@@ -37,6 +37,7 @@ import (
 	"github.com/upendra7470/clip/internal/searchablepdf"
 	"github.com/upendra7470/clip/internal/searchindex"
 	"github.com/upendra7470/clip/internal/security"
+	"github.com/upendra7470/clip/internal/selfupdate"
 	"github.com/upendra7470/clip/internal/sensitive"
 	"github.com/upendra7470/clip/internal/stdininput"
 	"github.com/upendra7470/clip/internal/structured"
@@ -72,6 +73,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "update" {
+		return runUpdate(args[1:], stdout, stderr)
+	}
+
 	// Create a new FlagSet to avoid flag redefinition
 	flagSet := flag.NewFlagSet("clip", flag.ContinueOnError)
 	flagSet.SetOutput(stderr)
@@ -1462,8 +1467,15 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 func main() {
-	// Run the application with os.Args and standard output/error streams
-	os.Exit(Run(os.Args[1:], os.Stdout, os.Stderr))
+	args := os.Args[1:]
+	if len(args) == 1 && args[0] == selfupdate.WorkerFlag {
+		runUpdateWorker()
+		return
+	}
+	if len(args) > 0 && args[0] != "update" {
+		startAutomaticUpdate(args)
+	}
+	os.Exit(Run(args, os.Stdout, os.Stderr))
 }
 
 // listDocumentUnits prints the available units in a document.

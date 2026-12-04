@@ -39,6 +39,23 @@ clip --ocr-status
 
 The OCR status should report that image and scanned-PDF OCR are ready.
 
+## Update Clip
+
+After installing a release that includes the updater, use:
+
+```sh
+clip update
+clip update --enable
+clip update --status
+clip update --disable
+```
+
+`clip update` checks GitHub immediately and applies a newer stable release when one is available. With automatic updates enabled, normal Clip commands can start a background check once every 24 hours. The updater verifies the matching release asset against its published SHA-256 checksum before replacing the executable. The install directory must be writable by your user.
+
+Windows also provides a system command named `clip.exe`. If it takes precedence on PATH, run `& "$HOME\.local\bin\clip.exe" update` in PowerShell, with the same update options. Windows may retain a `.clip-previous` backup until the next update.
+
+If your current Clip release predates the updater, run the installer above once after a release containing the updater is published.
+
 ## Direct download
 
 Download one file from [GitHub Releases](https://github.com/upendra7470/clip/releases/latest):

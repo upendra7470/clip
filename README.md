@@ -26,6 +26,8 @@ irm https://raw.githubusercontent.com/upendra7470/clip/main/install.ps1 | iex
 
 Windows also ships a program named `clip.exe`. To run the installed OCR tool explicitly, use `& "$HOME\.local\bin\clip.exe" --version`. To use the shorter commands below in this PowerShell session, run `Set-Alias clip "$HOME\.local\bin\clip.exe"`.
 
+Once you install a release with the updater, run `clip update` for a manual upgrade or `clip update --enable` to opt into background updates.
+
 For manual downloads, a custom install directory, or removal instructions, see the [installation guide](INSTALLATION.md).
 
 ## Quick start
@@ -55,7 +57,7 @@ The bundled OCR model reads printed Latin-script text. For scanned PDFs, recogni
 
 ## Features by version
 
-The installer delivers [v2.0.0](https://github.com/upendra7470/clip/releases/tag/v2.0.0). Source on `main` includes changes through v3.3. The v4.0 pipeline commands below are available on the [PR #32 branch](https://github.com/upendra7470/clip/pull/32). Run `clip --help` to see the options in your copy.
+The installer delivers [v2.0.0](https://github.com/upendra7470/clip/releases/tag/v2.0.0). Source on `main` includes the [v4.0 pipeline commands](docs/V4.0.md) below. Run `clip --help` to see the options in your copy.
 
 | Task | Example | Guide |
 |---|---|---|
