@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/upendra7470/clip/internal/selfupdate"
 )
@@ -32,11 +33,7 @@ func runUpdate(args []string, stdout, stderr io.Writer) int {
 				printUpdateStatus(stdout, option == "--enable")
 			}
 		case "--status":
-			var enabled bool
-			enabled, err = state.Enabled()
-			if err == nil {
-				printUpdateStatus(stdout, enabled)
-			}
+			err = showUpdateStatus(stdout, state)
 		default:
 			var tag string
 			tag, err = state.Apply(version, false)
@@ -54,6 +51,33 @@ func runUpdate(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+func showUpdateStatus(stdout io.Writer, state selfupdate.State) error {
+	enabled, err := state.Enabled()
+	if err != nil {
+		return err
+	}
+	result, err := state.LastResult()
+	if err != nil {
+		return err
+	}
+	printUpdateStatus(stdout, enabled)
+	fmt.Fprintln(stdout, "Installed version:", version)
+	if result.CheckedAt.IsZero() {
+		fmt.Fprintln(stdout, "Last update check: none recorded")
+		return nil
+	}
+	fmt.Fprintln(stdout, "Last update check:", result.CheckedAt.Format(time.RFC3339))
+	switch {
+	case result.Failure != "":
+		fmt.Fprintf(stdout, "Last result: failed (%q)\n", result.Failure)
+	case result.Installed != "":
+		fmt.Fprintln(stdout, "Last result: installed", result.Installed)
+	default:
+		fmt.Fprintln(stdout, "Last result: up to date")
+	}
+	return nil
 }
 
 func printUpdateStatus(stdout io.Writer, enabled bool) {

@@ -50,7 +50,7 @@ jobs:
             goarch: amd64
             rust_target: x86_64-apple-darwin
             extension: ""
-          - runner: macos-15-intel
+          - runner: macos-15
             goos: darwin
             goarch: arm64
             rust_target: aarch64-apple-darwin
@@ -132,6 +132,19 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           mkdir -p dist
           CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${version}" -o "dist/clip_${GOOS}_${GOARCH}${EXTENSION}" ./cmd/clip
+
+      - name: Smoke test bundled OCR and updater
+        shell: bash
+        env:
+          CLIP_BINARY: dist/clip_${{ matrix.goos }}_${{ matrix.goarch }}${{ matrix.extension }}
+        run: |
+          set -euo pipefail
+          expected="clip v${GITHUB_REF_NAME#v}"
+          actual=$("./$CLIP_BINARY" --version | tr -d '\r')
+          test "$actual" = "$expected"
+          "./$CLIP_BINARY" update --status
+          result=$("./$CLIP_BINARY" --image --stdout .github/fixtures/ocr-smoke.png)
+          grep -F 'CLIP OCR WORKS' <<< "$result"
 
       - name: Upload binary
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

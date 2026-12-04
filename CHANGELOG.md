@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-04
+
 ### Added
+
+- Check for GitHub releases with `clip update` or opt into background updates with `clip update --enable`. Use `clip update --status` to see the installed version and the outcome of the last update check.
 
 - Bounded stdin document ingestion with automatic text, PDF, RTF, and image detection plus explicit ZIP-format filename hints
 - Direct public HTTPS document extraction through the existing redirect, DNS, network-range, size, and content-type protections
