@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{{.Policy}}">
+<title>Clip Review · {{.Name}}</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #142036;
+  --muted: #4f5f75;
+  --line: #d5deeb;
+  --paper: #fff;
+  --blue: #264acb;
+  --navy: #101d36;
+  --surface: #f0f4f9;
+  --warn: #8d3d15;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font: 15px/1.55 Inter,system-ui,sans-serif;
+}
+header {
+  background: var(--navy);
+  color: white;
+  padding: 28px max(22px,calc((100vw - 1320px)/2));
+  border-bottom: 4px solid #6282ff;
+}
+header p {
+  margin: 0;
+  color: #bfcefa;
+  font-size: .85rem;
+  font-weight: 650;
+}
+h1 {
+  font-size: clamp(1.55rem,3.5vw,2.15rem);
+  line-height: 1.2;
+  margin: .25em 0 0;
+  overflow-wrap: anywhere;
+}
+main {
+  max-width: 1360px;
+  margin: auto;
+  padding: 22px;
+}
+.toolbar,.exports,.editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.toolbar {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+}
+.toolbar nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+button,select {
+  font: inherit;
+  color: var(--ink);
+  background: white;
+  border: 1px solid #b9c7db;
+  border-radius: 7px;
+  padding: 7px 11px;
+  min-height: 40px;
+}
+button { cursor: pointer; font-weight: 600; }
+button:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
+button:disabled { opacity: .55; cursor: default; }
+button.primary {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: white;
+}
+button.primary:hover { color: white; background: #1c3ba8; }
+button:focus-visible,select:focus-visible,textarea:focus-visible { outline: 3px solid #6282ff; outline-offset: 2px; }
+[hidden] { display: none!important; }
+.page h2 { margin: 0 0 9px; font-size: 1.15rem; }
+.warning {
+  margin: 0 0 14px;
+  border: 1px solid #f1c5a5;
+  background: #fff2e7;
+  color: #732f0e;
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+.warning ul { margin: 3px 0 0; padding-left: 21px; }
+.panes {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  gap: 14px;
+}
+.card {
+  min-width: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 2px 12px #1829430c;
+}
+.card h3 {
+  margin: 0;
+  padding: 12px 16px;
+  background: #f9fbfe;
+  border-bottom: 1px solid var(--line);
+  font-size: .95rem;
+}
+.scans {
+  padding: 14px;
+  background: #e7edf5;
+  overflow: auto;
+  max-height: 70vh;
+  min-height: 320px;
+}
+.scans img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto 12px;
+  border-radius: 4px;
+  background: white;
+}
+.scans img:last-child { margin-bottom: 0; }
+.scans.zoomed img { width: auto; max-width: none; }
+.scan-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f9fbfe;
+  border-bottom: 1px solid var(--line);
+  padding: 0 12px 0 0;
+}
+.scan-heading h3 { border: 0; }
+.scan-heading button { font-size: .82rem; min-height: 34px; }
+.editor { display: flex; flex-direction: column; }
+.editor-actions { padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.editor-actions button { font-size: .82rem; min-height: 34px; }
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 320px;
+  flex: 1;
+  border: 0;
+  resize: vertical;
+  padding: 16px;
+  font: 14px/1.65 "IBM Plex Mono",ui-monospace,monospace;
+  color: var(--ink);
+  background: var(--paper);
+  tab-size: 4;
+}
+textarea:focus-visible { outline-offset: -3px; }
+footer {
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: .9rem;
+}
+footer p { margin: .35em 0; }
+@media (max-width:760px) {
+  main { padding: 14px; }
+  .panes { grid-template-columns: 1fr; }
+  .scans { min-height: 0; max-height: 55vh; }
+  header { padding: 19px 14px; }
+}
+</style>
+</head>
+<body>
+<header><p>Clip Review</p><h1>{{.Name}}</h1></header>
+<main>
+  <div class="toolbar">
+    <nav aria-label="Page navigation">
+      <button id="previous" type="button">Previous</button>
+      <label for="page-select">Page</label>
+      <select id="page-select">
+        {{range .Pages}}<option value="{{.Number}}">{{.Number}}{{if .Warnings}} · Needs review{{end}}</option>{{end}}
+      </select>
+      <button id="next" type="button">Next</button>
+      <button id="flagged" type="button">Next flagged</button>
+    </nav>
+    <div class="exports" aria-label="Export all pages">
+      <button class="primary" data-export="txt" type="button">Export text</button>
+      <button data-export="md" type="button">Markdown</button>
+      <button data-export="csv" type="button">CSV</button>
+    </div>
+  </div>
+  {{range .Pages}}
+  <section class="page" data-page="{{.Number}}" data-flagged="{{if .Warnings}}true{{else}}false{{end}}" aria-labelledby="page-{{.Number}}">
+    <h2 id="page-{{.Number}}">Page {{.Number}}</h2>
+    {{if .Warnings}}<div class="warning"><strong>Needs review</strong><ul>{{range .Warnings}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+    <div class="panes">
+      <section class="card">
+        <div class="scan-heading">
+          <h3>Source scan</h3>
+          {{if .Scans}}<button type="button" class="scan-zoom" aria-pressed="false">Zoom scan</button>{{end}}
+        </div>
+        <div class="scans">
+          {{range .Scans}}<img src="data:image/jpeg;base64,{{.}}" alt="Embedded scan" loading="lazy">{{else}}<p>No embedded scan is available for this page.</p>{{end}}
+        </div>
+      </section>
+      <section class="card editor">
+        <h3><label for="text-{{.Number}}">Extracted text</label></h3>
+        <div class="editor-actions"><button type="button" class="column-break">Insert column break</button></div>
+        <textarea id="text-{{.Number}}" aria-describedby="edit-help" wrap="off" spellcheck="false">{{.Text}}</textarea>
+      </section>
+    </div>
+  </section>
+  {{end}}
+  <footer>
+    <p id="edit-help">Edits stay in this tab until you export. Use column breaks or two spaces between CSV cells.</p>
+    {{if .PDF}}<p>PDF previews show embedded scan images. Page overlays may be absent.</p>{{end}}
+    <p id="export-status" role="status"></p>
+  </footer>
+  <noscript><p>Enable JavaScript in this browser to navigate pages and export corrections.</p></noscript>
+</main>
+<script>{{.Script}}</script>
+</body>
+</html>
