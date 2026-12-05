@@ -63,6 +63,7 @@ See the [latest release](https://github.com/upendra7470/clip/releases/latest) fo
 |---|---|---|
 | Capture and copy text from the screen | `clip --screen` | [Screen OCR](docs/V2.2.md) |
 | Recover text from a difficult scan | `clip --enhance --stdout receipt.png` | [Multi-pass OCR](docs/V2.7.md) |
+| Check and correct OCR beside the scan | `clip --review receipt.png` | [Review mode](docs/OCR-REVIEW.md) |
 | Search a folder of documents | `clip --index ./reports`, then `clip --search "payment terms"` | [Local search](docs/V2.8.md) |
 | Extract fields from an invoice | `clip --schema invoice --format json --stdout invoice.pdf` | [Structured extraction](docs/V2.9.md) |
 | Process new files as they arrive | `clip --watch-folder ./inbox --output-dir ./processed` | [Folder automation](docs/V2.11.md) |

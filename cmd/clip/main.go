@@ -73,8 +73,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) > 0 && args[0] == "update" {
-		return runUpdate(args[1:], stdout, stderr)
+	if len(args) > 0 {
+		switch args[0] {
+		case "update":
+			return runUpdate(args[1:], stdout, stderr)
+		case "--review", "-review":
+			return runReview(args[1:], stdout, stderr)
+		}
 	}
 
 	// Create a new FlagSet to avoid flag redefinition
@@ -1570,6 +1575,7 @@ func showHelp(w io.Writer) {
 	fmt.Fprintln(w, usageLine)
 	fmt.Fprint(w, `       clip [options] --stdin
        clip --screen
+       clip --review [options] <image | scanned PDF>
 
 Place options before the input. A range selects pages, slides, rows or other
 units depending on the file type. Use --inspect to list a document's units.
@@ -1598,6 +1604,7 @@ Common options
 func showAllOptions(w io.Writer, flags *flag.FlagSet) {
 	fmt.Fprintln(w, usageLine)
 	fmt.Fprintln(w, "\nOptions")
+	fmt.Fprintln(w, "  --review                     Open a local scan review report (place first)")
 	flags.VisitAll(func(f *flag.Flag) {
 		valueName, description := flag.UnquoteUsage(f)
 		label := "--" + f.Name
@@ -1944,7 +1951,7 @@ func validateOCRLanguage(language string) error {
 }
 
 func completionScript(shell string) (string, error) {
-	flags := "--help --help-all --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --summarize --ask --compare --sentences --sensitive --redact --sensitive-types --manifest --verify-manifest --quality --min-quality --stdin --stdin-name --jobs --smart --enhance --image --pdf --screen --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
+	flags := "--help --help-all --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --summarize --ask --compare --sentences --sensitive --redact --sensitive-types --manifest --verify-manifest --quality --min-quality --stdin --stdin-name --jobs --smart --enhance --image --pdf --screen --review --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
 	switch strings.ToLower(shell) {
 	case "bash":
 		return "_clip() { COMPREPLY=( $(compgen -W '" + flags + "' -- \"${COMP_WORDS[COMP_CWORD]}\") ); }\ncomplete -F _clip clip\n", nil
