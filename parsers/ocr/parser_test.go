@@ -92,10 +92,10 @@ func TestEstimateSkewFindsAndCorrectsTextLines(t *testing.T) {
 			page.SetGray(x, y+1, color.Gray{Y: 0})
 		}
 	}
-	skewed := rotateSmall(page, 2)
+	skewed := rotateSmall(page, 7)
 	angle := estimateSkew(skewed)
-	if math.Abs(math.Abs(angle)-2) > 0.6 {
-		t.Fatalf("estimated angle = %.1f, want magnitude near 2", angle)
+	if math.Abs(math.Abs(angle)-7) > 0.6 {
+		t.Fatalf("estimated angle = %.1f, want magnitude near 7", angle)
 	}
 	corrected := rotateSmall(skewed, angle)
 	if residual := math.Abs(estimateSkew(corrected)); residual > 0.6 {
@@ -193,4 +193,35 @@ func testImage(t *testing.T, width, height int) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func TestAdaptiveOCRLeavesCleanTextOnFirstPass(t *testing.T) {
+	runner := &sequenceRunner{outputs: []string{"Receipt total 125.00"}}
+	result, err := NewParserWithRunner(runner).ParseWithContext(context.Background(), parser.ParseRequest{File: testImage(t, 40, 40)})
+	if err != nil || result.Text != "Receipt total 125.00" || len(result.Warnings) != 0 || runner.calls != 1 {
+		t.Fatalf("result = %#v, calls = %d, error = %v", result, runner.calls, err)
+	}
+}
+
+func TestAdaptiveOCRChoosesRetryAndFlagsUnresolvedText(t *testing.T) {
+	for _, test := range []struct {
+		name, candidate, want string
+		warn                  bool
+	}{
+		{"readable retry", "Invoice total 125.00", "Invoice total 125.00", false},
+		{"unresolved", "????", "! / ? �", true},
+		{"fragment", "readable invoice total", "! / ? � X Y ; .", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			baseline := "! / ? �"
+			if test.name == "fragment" {
+				baseline = test.want
+			}
+			runner := &sequenceRunner{outputs: []string{baseline, test.candidate, "", "", "", ""}}
+			result, err := NewParserWithRunner(runner).ParseWithContext(context.Background(), parser.ParseRequest{File: testImage(t, 40, 40)})
+			if err != nil || result.Text != test.want || (len(result.Warnings) != 0) != test.warn || runner.calls != 6 {
+				t.Fatalf("result = %#v, calls = %d, error = %v", result, runner.calls, err)
+			}
+		})
+	}
 }

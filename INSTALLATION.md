@@ -50,7 +50,7 @@ clip update --status
 clip update --disable
 ```
 
-`clip update` checks GitHub immediately and applies a newer stable release when one is available. `clip update --status` shows the installed version, the last recorded check time, and its outcome. With automatic updates enabled, normal Clip commands can start a background check once every 24 hours. The updater verifies the matching release asset against its published SHA-256 checksum before replacing the executable. The install directory must be writable by your user.
+`clip update` checks GitHub immediately and applies a newer stable release when one is available. `clip update --status` shows the installed version, the last recorded check time, and its outcome. With automatic updates enabled, normal Clip commands can start a background check once every 24 hours. Starting with Clip v4.1.0, the updater verifies the Sigstore attestation for the SHA-256 checksums published by Clip’s release workflow. It then verifies the matching executable against its checksum before installing it. The install directory must be writable by your user.
 
 Windows also provides a system command named `clip.exe`. If it takes precedence on PATH, run `& "$HOME\.local\bin\clip.exe" update` in PowerShell, with the same update options. Windows may retain a `.clip-previous` backup until the next update.
 

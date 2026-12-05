@@ -3,6 +3,7 @@ package selfupdate
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -30,6 +31,7 @@ func TestUpdateVerifiesAndInstallsOnlyNewerReleases(t *testing.T) {
 		wantDownload, wantInstall                  bool
 	}{
 		{name: "verified", latest: "v4.10.0", binary: candidate, checksums: checksums, wantDownload: true, wantInstall: true},
+		{name: "unsigned", latest: "v4.10.0", checksums: checksums, wantError: "untrusted signature"},
 		{name: "bad checksum", latest: "v4.10.0", binary: "wrong", checksums: checksums, wantDownload: true, wantError: "failed SHA-256"},
 		{name: "missing checksum", latest: "v4.10.0", checksums: "", wantError: "does not provide a checksum"},
 		{name: "duplicate checksum", latest: "v4.10.0", checksums: checksums + checksums, wantError: "duplicate release checksum"},
@@ -46,6 +48,15 @@ func TestUpdateVerifiesAndInstallsOnlyNewerReleases(t *testing.T) {
 				t.Fatal(err)
 			}
 			source := releaseSource{
+				verifyChecksums: func(_ context.Context, tag string, data []byte) error {
+					if tag != row.latest || string(data) != row.checksums {
+						t.Fatalf("verification did not receive the selected tag and checksum bytes")
+					}
+					if row.name == "unsigned" {
+						return errors.New("untrusted signature")
+					}
+					return nil
+				},
 				latestURL:   "https://releases.test/latest",
 				downloadURL: "https://releases.test/download",
 				client: &http.Client{Transport: releaseTransport(func(request *http.Request) (*http.Response, error) {

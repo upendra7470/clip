@@ -203,78 +203,28 @@ func RecognizeEnhancedLayout(ctx context.Context, file string, smart, enhance bo
 // RecognizeEnhancedLanguageLayout also selects an installed OCR model pack
 // for the requested language.
 func RecognizeEnhancedLanguageLayout(ctx context.Context, file string, smart, enhance bool, layoutValue, language string) (string, error) {
-	runner := bundledRunner{language: language}
-	if enhance {
-		variants, cleanup, err := prepareEnhancedVariants(file)
-		if err != nil {
-			return "", err
-		}
-		defer cleanup()
-		ocrCtx, cancel := context.WithTimeout(ctx, security.MaxOCRDuration)
-		defer cancel()
-		mode, err := clipLayout.ParseMode(layoutValue)
-		if err != nil {
-			return "", err
-		}
-		return recognizeEnhanced(ocrCtx, runner, variants, mode)
-	}
-	prepared, cleanup, err := prepareImage(file, smart)
-	if err != nil {
-		return "", err
-	}
-	defer cleanup()
-	ocrCtx, cancel := context.WithTimeout(ctx, security.MaxOCRDuration)
-	defer cancel()
-	mode, err := clipLayout.ParseMode(layoutValue)
-	if err != nil {
-		return "", err
-	}
-	if smart {
-		return recognizeBestOrientationLayout(ocrCtx, runner, prepared, mode)
-	}
-	return recognizeWithLayout(ocrCtx, runner, prepared, mode)
+	result, err := RecognizePage(ctx, file, parser.Selection{
+		Smart: smart, Enhance: enhance, Layout: layoutValue, Language: language,
+	})
+	return result.Text, err
+}
+
+// RecognizePage recognizes an image and reports low-quality text for review.
+func RecognizePage(ctx context.Context, file string, selection parser.Selection) (parser.ParseResult, error) {
+	return recognizePage(ctx, bundledRunner{language: selection.Language}, file, selection)
 }
 
 func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) (parser.ParseResult, error) {
-	ocrCtx, cancel := context.WithTimeout(ctx, security.MaxOCRDuration)
-	defer cancel()
-	mode, err := clipLayout.ParseMode(req.Selection.Layout)
-	if err != nil {
-		return parser.ParseResult{}, err
-	}
-
-	var text string
 	runner := p.runner
 	if _, bundled := runner.(bundledRunner); bundled {
 		runner = bundledRunner{language: req.Selection.Language}
 	}
-	if req.Selection.Enhance {
-		variants, cleanup, prepareErr := prepareEnhancedVariants(req.File)
-		if prepareErr != nil {
-			return parser.ParseResult{}, prepareErr
-		}
-		defer cleanup()
-		text, err = recognizeEnhanced(ocrCtx, runner, variants, mode)
-	} else {
-		prepared, cleanup, prepareErr := prepareImage(req.File, req.Selection.Smart)
-		if prepareErr != nil {
-			return parser.ParseResult{}, prepareErr
-		}
-		defer cleanup()
-		if req.Selection.Smart {
-			text, err = recognizeBestOrientationLayout(ocrCtx, runner, prepared, mode)
-		} else {
-			text, err = recognizeWithLayout(ocrCtx, runner, prepared, mode)
-		}
-	}
-	if err != nil {
-		return parser.ParseResult{}, err
-	}
-	text = strings.TrimSpace(text)
-	if text == "" {
+	result, err := recognizePage(ctx, runner, req.File, req.Selection)
+	if err == nil && strings.TrimSpace(result.Text) == "" {
 		return parser.ParseResult{}, fmt.Errorf("OCR found no readable text in image")
 	}
-	return parser.ParseResult{Text: text}, nil
+	result.Text = strings.TrimSpace(result.Text)
+	return result, err
 }
 
 func recognizeWithLayout(ctx context.Context, runner Runner, path string, mode clipLayout.Mode) (string, error) {

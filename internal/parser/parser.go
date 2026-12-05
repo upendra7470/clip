@@ -37,7 +37,8 @@ type Selection struct {
 
 // ParseResult represents the result of a parse operation
 type ParseResult struct {
-	Text string
+	Text     string
+	Warnings []string
 }
 
 // RangeUnit represents the unit of measurement for range extraction

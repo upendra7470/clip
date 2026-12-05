@@ -92,7 +92,7 @@ func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) 
 	}
 	// Extract each page independently so mixed PDFs can use native text on
 	// digital pages and OCR only on scanned pages.
-	var pages []string
+	var pages, warnings []string
 	numPages := pdfReader.NumPage()
 
 	for i := 1; i <= numPages; i++ {
@@ -105,8 +105,13 @@ func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) 
 		if pageText == "" {
 			ocrResult, ocrErr := p.ocrPages(ctx, req.File, i, i, req.Selection)
 			if ocrErr != nil {
+				if ctx.Err() != nil {
+					return parser.ParseResult{}, ctx.Err()
+				}
+				warnings = append(warnings, fmt.Sprintf("page %d: OCR could not extract readable text", i))
 				continue
 			}
+			warnings = append(warnings, ocrResult.Warnings...)
 			pageText = ocrResult.Text
 		}
 		if pageText != "" {
@@ -119,7 +124,7 @@ func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) 
 	}
 
 	return parser.ParseResult{
-		Text: strings.Join(pages, "\n\n"),
+		Text: strings.Join(pages, "\n\n"), Warnings: warnings,
 	}, nil
 }
 
@@ -176,7 +181,7 @@ func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start,
 	}
 	// Extract text from the specified page range, OCRing scanned pages in
 	// place instead of flattening the entire range.
-	var pages []string
+	var pages, warnings []string
 	for i := start; i <= end; i++ {
 		page := pdfReader.Page(i)
 		if page.V.IsNull() {
@@ -187,8 +192,13 @@ func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start,
 		if pageText == "" {
 			ocrResult, ocrErr := p.ocrPages(ctx, req.File, i, i, req.Selection)
 			if ocrErr != nil {
+				if ctx.Err() != nil {
+					return parser.ParseResult{}, ctx.Err()
+				}
+				warnings = append(warnings, fmt.Sprintf("page %d: OCR could not extract readable text", i))
 				continue
 			}
+			warnings = append(warnings, ocrResult.Warnings...)
 			pageText = ocrResult.Text
 		}
 		if pageText != "" {
@@ -201,7 +211,7 @@ func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start,
 	}
 
 	return parser.ParseResult{
-		Text: strings.Join(pages, "\n\n"),
+		Text: strings.Join(pages, "\n\n"), Warnings: warnings,
 	}, nil
 }
 
@@ -259,12 +269,20 @@ func (p *Parser) ocrPages(ctx context.Context, path string, start, end int, sele
 	}
 
 	var result strings.Builder
+	var warnings []string
 	for index, imagePath := range images {
-		text, err := ocr.RecognizeEnhancedLanguageLayout(ctx, imagePath, selection.Smart, selection.Enhance, selection.Layout, selection.Language)
+		recognized, err := ocr.RecognizePage(ctx, imagePath, selection)
 		if err != nil {
 			return parser.ParseResult{}, wrapError(fmt.Sprintf("failed to OCR extracted PDF image %d", index+1), err)
 		}
-		text = strings.TrimSpace(text)
+		label := fmt.Sprintf("scanned image %d", index+1)
+		if start == end {
+			label = fmt.Sprintf("page %d", start)
+		}
+		for _, warning := range recognized.Warnings {
+			warnings = append(warnings, label+": "+warning)
+		}
+		text := strings.TrimSpace(recognized.Text)
 		if text == "" {
 			continue
 		}
@@ -276,7 +294,7 @@ func (p *Parser) ocrPages(ctx context.Context, path string, start, end int, sele
 	if result.Len() == 0 {
 		return parser.ParseResult{}, wrapError(fmt.Sprintf("OCR found no readable text in PDF pages %d-%d", start, end), nil)
 	}
-	return parser.ParseResult{Text: result.String()}, nil
+	return parser.ParseResult{Text: result.String(), Warnings: warnings}, nil
 }
 
 // FileType returns the file type this parser handles.

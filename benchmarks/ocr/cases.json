@@ -1,0 +1,100 @@
+[
+  {
+    "file": "receipt.png",
+    "lines": [
+      [
+        "RIVER MARKET"
+      ],
+      [
+        "Apples",
+        "4.50"
+      ],
+      [
+        "Bread",
+        "3.25"
+      ],
+      [
+        "Total",
+        "7.75"
+      ],
+      [
+        "Thank you for shopping"
+      ]
+    ]
+  },
+  {
+    "file": "skewed-scan.png",
+    "lines": [
+      [
+        "OFFICE DELIVERY NOTICE"
+      ],
+      [
+        "Meet at the west entrance"
+      ],
+      [
+        "Bring the signed delivery form"
+      ],
+      [
+        "Keep a copy for your records"
+      ]
+    ]
+  },
+  {
+    "file": "screenshot.png",
+    "lines": [
+      [
+        "RELEASE STATUS"
+      ],
+      [
+        "Download complete"
+      ],
+      [
+        "Waiting for approval"
+      ],
+      [
+        "Open settings to continue"
+      ]
+    ]
+  },
+  {
+    "file": "rotated-screen.png",
+    "lines": [
+      [
+        "RELEASE STATUS"
+      ],
+      [
+        "Download complete"
+      ],
+      [
+        "Waiting for approval"
+      ],
+      [
+        "Open settings to continue"
+      ]
+    ]
+  },
+  {
+    "file": "two-column.pdf",
+    "lines": [
+      [
+        "FIELD REPORT"
+      ],
+      [
+        "North station",
+        "South station"
+      ],
+      [
+        "Clear skies",
+        "Light rain"
+      ],
+      [
+        "Roads open",
+        "Travel delays"
+      ],
+      [
+        "Crew ready",
+        "Crew delayed"
+      ]
+    ]
+  }
+]

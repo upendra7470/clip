@@ -52,13 +52,14 @@ func newer(candidate, current [3]uint64) bool {
 }
 
 type releaseSource struct {
-	client      *http.Client
-	latestURL   string
-	downloadURL string
+	verifyChecksums func(context.Context, string, []byte) error
+	client          *http.Client
+	latestURL       string
+	downloadURL     string
 }
 
 func githubReleases() releaseSource {
-	return releaseSource{
+	source := releaseSource{
 		client: &http.Client{
 			Timeout: 2 * time.Minute,
 			CheckRedirect: func(req *http.Request, previous []*http.Request) error {
@@ -75,6 +76,8 @@ func githubReleases() releaseSource {
 		latestURL:   "https://api.github.com/repos/upendra7470/clip/releases/latest",
 		downloadURL: "https://github.com/upendra7470/clip/releases/download",
 	}
+	source.verifyChecksums = source.verifyReleaseChecksums
+	return source
 }
 
 func (source releaseSource) open(ctx context.Context, url string) (io.ReadCloser, error) {
@@ -172,6 +175,12 @@ func (source releaseSource) update(ctx context.Context, executable, currentVersi
 	checksums, err := source.metadata(ctx, releaseURL+"checksums.txt")
 	if err != nil {
 		return "", fmt.Errorf("downloading checksums: %w", err)
+	}
+	if source.verifyChecksums == nil {
+		return "", errors.New("release checksum verification is unavailable")
+	}
+	if err := source.verifyChecksums(ctx, release.Tag, checksums); err != nil {
+		return "", fmt.Errorf("verifying signed release checksums: %w", err)
 	}
 	expected, err := assetChecksum(checksums, asset)
 	if err != nil {
