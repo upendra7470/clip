@@ -1208,6 +1208,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if remoteSource != "" && len(documents) == 1 {
 			documents[0].Source = remoteSource
 		}
+		for _, document := range documents {
+			writeOCRWarnings(stderr, document.Source, document.Warnings)
+		}
 		manifestDocuments := append([]clipoutput.Document(nil), documents...)
 		if *qualityFlag {
 			report, qualityErr := quality.Analyze(documents)
@@ -1429,15 +1432,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 0
 	}
 
-	// Run the extraction pipeline
-	var extractErr error
-	if rangeObj != nil {
-		extractErr = app.ExtractWithRange(ctx, resolvedPath, rangeObj)
-	} else {
-		extractErr = app.Extract(ctx, resolvedPath)
-	}
+	result, extractErr := app.ExtractText(ctx, resolvedPath, rangeObj, parser.Selection{})
 	if extractErr != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", extractErr)
+		return 1
+	}
+	writeOCRWarnings(stderr, resolvedPath, result.Warnings)
+	if err := clipboardAdapter.Copy(result.Text); err != nil {
+		fmt.Fprintf(stderr, "Error: failed to copy to clipboard: %v\n", err)
 		return 1
 	}
 
@@ -1612,6 +1614,12 @@ func showAllOptions(w io.Writer, flags *flag.FlagSet) {
 	})
 }
 
+func writeOCRWarnings(stderr io.Writer, source string, warnings []string) {
+	for _, warning := range warnings {
+		fmt.Fprintf(stderr, "Warning: %q: %s\n", source, warning)
+	}
+}
+
 func extractDocuments(ctx context.Context, app *application.Application, paths []string, rangeObj *parser.Range, selection parser.Selection) ([]clipoutput.Document, error) {
 	return extractDocumentsWithJobs(ctx, app, paths, rangeObj, selection, 1)
 }
@@ -1628,9 +1636,10 @@ func extractDocumentsWithJobs(ctx context.Context, app *application.Application,
 				return nil, fmt.Errorf("%s: %w", path, err)
 			}
 			documents = append(documents, clipoutput.Document{
-				Source: path,
-				Type:   strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."),
-				Text:   result.Text,
+				Source:   path,
+				Type:     strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."),
+				Text:     result.Text,
+				Warnings: result.Warnings,
 			})
 		}
 		return documents, nil
@@ -1654,9 +1663,10 @@ func extractDocumentsWithJobs(ctx context.Context, app *application.Application,
 					continue
 				}
 				documents[index] = clipoutput.Document{
-					Source: path,
-					Type:   strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."),
-					Text:   result.Text,
+					Source:   path,
+					Type:     strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."),
+					Text:     result.Text,
+					Warnings: result.Warnings,
 				}
 			}
 		}()
@@ -1986,6 +1996,7 @@ func runScreenCapture(
 		fmt.Fprintf(stderr, "Error: screen OCR failed: %v\n", err)
 		return 1
 	}
+	writeOCRWarnings(stderr, "screen.png", result.Warnings)
 	rendered, err := clipoutput.Render([]clipoutput.Document{{
 		Source: "screen.png",
 		Type:   "png",

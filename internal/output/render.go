@@ -25,9 +25,10 @@ const (
 )
 
 type Document struct {
-	Source string `json:"source"`
-	Type   string `json:"type,omitempty"`
-	Text   string `json:"text"`
+	Source   string   `json:"source"`
+	Type     string   `json:"type,omitempty"`
+	Text     string   `json:"text"`
+	Warnings []string `json:"-"`
 }
 
 type Chunk struct {

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Retry low-quality image and scanned-page OCR with enhanced preprocessing and report pages that still need review.
+- Add a repeatable OCR benchmark for text accuracy, layout, and runtime.
+- Verify signed release checksums from the Clip release workflow before installing an update.
+
 ## [4.0.0] - 2026-12-04
 
 ### Added

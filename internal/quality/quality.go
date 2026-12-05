@@ -102,8 +102,14 @@ func Render(report Report, format string) (string, error) {
 }
 
 func analyzeDocument(input clipoutput.Document) Document {
-	text := input.Text
-	document := Document{Source: input.Source, Characters: utf8.RuneCountInString(text), Lines: lineCount(text), Warnings: []string{}}
+	document := Measure(input.Text)
+	document.Source = input.Source
+	return document
+}
+
+// Measure scores text using the same heuristics as a document quality report.
+func Measure(text string) Document {
+	document := Document{Characters: utf8.RuneCountInString(text), Lines: lineCount(text), Warnings: []string{}}
 	words := strings.Fields(text)
 	document.Words = len(words)
 	if document.Characters == 0 || document.Words == 0 {

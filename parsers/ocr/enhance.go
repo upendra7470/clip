@@ -88,7 +88,7 @@ func recognizeEnhanced(ctx context.Context, runner Runner, variants []imageVaria
 			}
 			continue
 		}
-		if score := textQualityScore(text); score > bestScore {
+		if score := enhancedScore(text); score > bestScore {
 			bestText, bestPath, bestScore = text, variant.path, score
 		}
 	}
@@ -108,11 +108,16 @@ func recognizeEnhanced(ctx context.Context, runner Runner, variants []imageVaria
 			}
 			continue
 		}
-		if score := textQualityScore(candidate); score > bestScore {
+		if score := enhancedScore(candidate); score > bestScore {
 			bestText, bestScore = candidate, score
 		}
 	}
 	return bestText, nil
+}
+
+func enhancedScore(text string) int {
+	normalized := strings.Join(strings.Fields(text), " ")
+	return textQualityScore(normalized) + int(adaptiveQuality(text).Score)*3
 }
 
 func textQualityScore(text string) int {
@@ -232,9 +237,11 @@ func estimateSkew(source *image.Gray) float64 {
 	step := max(width, height)/1200 + 1
 	centerX := float64(width-1) / 2
 	bestAngle, bestScore := 0.0, -1.0
-	for angle := -3.0; angle <= 3.0; angle += 0.5 {
-		projection := make([]int, height+width/8+4)
-		offset := len(projection)/2 - height/2
+	const maxSkew = 8.0
+	offset := int(math.Ceil(float64(width)/2*math.Tan(maxSkew*math.Pi/180))) + 1
+	projection := make([]int, height+2*offset)
+	for angle := -maxSkew; angle <= maxSkew; angle += 0.5 {
+		clear(projection)
 		tangent := math.Tan(angle * math.Pi / 180)
 		for y := 0; y < height; y += step {
 			for x := 0; x < width; x += step {

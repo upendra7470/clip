@@ -53,7 +53,7 @@ Ranges follow the input format. For a presentation, `clip "Q4 review.pptx" 3-5` 
 | Structured data | JSON, XML, YAML | Entries or values |
 | Images | PNG, JPEG, GIF, BMP, TIFF, WebP | Whole image |
 
-The bundled OCR model reads printed Latin-script text. For scanned PDFs, recognition quality depends on the resolution and legibility of the original scan.
+The bundled OCR model reads printed Latin-script text. When the first OCR pass on an image or scanned page scores poorly, Clip tries extra preprocessing and keeps a result that improves the score without discarding most of the recognized text. Review warnings go to standard error. For scanned PDFs, recognition quality depends on the resolution and legibility of the original scan.
 
 ## Features
 
@@ -95,3 +95,5 @@ go test ./...
 The release workflow embeds the native OCR engine and models. A plain source build uses a placeholder bundle. Use an official binary to try bundled OCR.
 
 [Changelog](CHANGELOG.md) · [File-manager integrations](integrations/README.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [MIT license](LICENSE)
+
+Compare OCR accuracy, reading order, table alignment, and runtime with the [OCR benchmark](benchmarks/ocr/README.md).
