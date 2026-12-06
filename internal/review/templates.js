@@ -211,6 +211,7 @@ function applyTemplate(template, saved = null) {
   const evidence = pages.map(pageEvidence);
   const matchingSources = new Set();
   const marker = normalizeWords(template.marker).join(" ");
+  const recordedMarker = normalizeWords(automatedTemplate?.dataset.marker ?? "").join(" ");
   if (marker) {
     evidence.forEach((scans, index) => {
       const found = scans.some(rows => (rows ?? []).some(row => {
@@ -221,7 +222,8 @@ function applyTemplate(template, saved = null) {
     });
   }
   results = pages.map((page, index) => {
-    const matchesSource = !marker || matchingSources.has(page.dataset.source);
+    const matchesSource = !marker || matchingSources.has(page.dataset.source) ||
+      (marker === recordedMarker && page.dataset.templateMatched === "true");
     const values = template.fields.map((field, fieldIndex) => {
       const match = matchesSource ? findField(evidence[index], field) : {value: "", issue: "Document marker not found"};
       if (saved) Object.assign(match, saved[index][fieldIndex]);
@@ -315,4 +317,11 @@ exportFields.addEventListener("click", () => {
   saveFile("clip-template-fields.csv", rows.map(row => row.map(csvCell).join(",")).join("\r\n") + "\r\n", "text/csv");
 });
 
-addTemplateField();
+const automatedTemplate = document.querySelector("#automation-template");
+if (automatedTemplate) {
+  const template = validateTemplate(JSON.parse(automatedTemplate.textContent));
+  populateTemplate(template);
+  applyTemplate(template);
+} else {
+  addTemplateField();
+}

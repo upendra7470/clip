@@ -211,6 +211,7 @@ footer p { margin: .35em 0; }
 <body data-report="{{.ID}}" data-batch="{{.Batch}}">
 <header><p>Clip Review</p><h1>{{.Name}}</h1></header>
 <main>
+  {{if .Template}}<div id="automation-template" data-marker="{{.TemplateMarker}}" hidden>{{.Template}}</div>{{end}}
   <div class="toolbar">
     <nav aria-label="Page navigation">
       <button id="previous" type="button">Previous</button>
@@ -248,7 +249,7 @@ footer p { margin: .35em 0; }
     <div id="template-fields"></div>
   </details>
   {{range $index, $page := .Pages}}
-  <section class="page" data-page="{{.Number}}" data-source="{{.Source}}" data-flagged="{{if .Warnings}}true{{else}}false{{end}}" aria-labelledby="page-{{$index}}">
+  <section class="page" data-page="{{.Number}}" data-source="{{.Source}}" data-template-matched="{{.TemplateMatched}}" data-flagged="{{if .Warnings}}true{{else}}false{{end}}" aria-labelledby="page-{{$index}}">
     <h2 id="page-{{$index}}">{{.Source}} · Page {{.Number}}</h2>
     <label class="reviewed"><input class="reviewed-check" type="checkbox"> Mark reviewed</label>
     <div class="word-evidence" hidden>{{.Evidence}}</div>

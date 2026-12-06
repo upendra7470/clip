@@ -35,22 +35,25 @@ const (
 )
 
 type page struct {
-	Number   int
-	Source   string
-	Evidence string
-	evidence [][][]reviewWord
-	Scans    []string
-	Text     string
-	Warnings []string
+	Number          int
+	Source          string
+	Evidence        string
+	TemplateMatched bool
+	evidence        [][][]reviewWord
+	Scans           []string
+	Text            string
+	Warnings        []string
 }
 
 type document struct {
-	Name        string
-	Batch       bool
-	Skipped     []string
-	PDF         bool
-	Pages       []page
-	reportBytes int
+	Name           string
+	Template       string
+	TemplateMarker string
+	Batch          bool
+	Skipped        []string
+	PDF            bool
+	Pages          []page
+	reportBytes    int
 }
 
 func read(ctx context.Context, path string, selection parser.Selection) (document, error) {

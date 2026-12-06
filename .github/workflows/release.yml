@@ -145,6 +145,15 @@ jobs:
           "./$CLIP_BINARY" update --status
           result=$("./$CLIP_BINARY" --image --stdout .github/fixtures/ocr-smoke.png)
           grep -F 'CLIP OCR WORKS' <<< "$result"
+          smoke=$(mktemp -d ./review-smoke.XXXXXX)
+          trap 'rm -rf "$smoke"' EXIT
+          mkdir "$smoke/input"
+          cp .github/fixtures/ocr-smoke.png "$smoke/input/scan.png"
+          printf '%s\n' '{"version":1,"name":"Release smoke","fields":[{"name":"Engine","label":"CLIP","words":1}]}' > "$smoke/template.json"
+          "./$CLIP_BINARY" --review --batch --template "$smoke/template.json" --output "$smoke/results" --no-open "$smoke/input"
+          grep -Fx 'scan.png,1,OCR' "$smoke/results/records.csv"
+          test "$(wc -l < "$smoke/results/exceptions.csv")" -eq 1
+
 
       - name: Upload binary
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

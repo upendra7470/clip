@@ -40,3 +40,22 @@ Open **Extraction template** and add the fields you want, such as `Invoice numbe
 Click **Apply template**. Clip flags missing or repeated labels and shows where each extracted value came from when you click **Show on scan**. Review flagged pages and correct the values before downloading **Export fields CSV**. Fields named `Subtotal`, `Tax`, and `Total` trigger a subtotal-plus-tax check for amounts such as `1,234.56`. Each exported row identifies its source and page.
 
 Use **Save template** to keep the labels and field definitions. **Load template** opens that JSON file in another report. Templates use positioned OCR from the original scan, require the value to appear after its label on the same line, and work best on documents with a consistent layout.
+
+## Automate a template
+
+Save a tested template from the review report, then apply it directly from the terminal:
+
+```sh
+clip --review --batch --template supplier.json --output results --no-open ./invoices
+```
+
+Choose a new output directory. Clip scans up to 1,000 supported files in the folder in filename order. It writes one record per page that passes the template and OCR checks. It reports unreadable files as exceptions.
+
+| File | Contents |
+|---|---|
+| `records.csv` | Accepted values with their source filename and page. Template column names begin with `field:`. |
+| `evidence.csv` | One row per recognized word in an accepted field, with its source, page, scan number, and box coordinates from 0 to 1. |
+| `exceptions.csv` | The source, page if known, and reason for each exception. |
+| `exceptions-001.html` and later reports | Offline reports for exceptions, with the template preloaded. |
+
+Omit `--no-open` to open the first exceptions report automatically. A completed run exits successfully and prints the accepted and exception counts to stderr, including when some records need review. The output directory and reports contain document data. Keep them private.
