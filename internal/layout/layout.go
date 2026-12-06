@@ -226,3 +226,13 @@ func median(values []float64) float64 {
 	}
 	return values[middle]
 }
+
+// Rows returns positioned tokens in reading order, grouped by visual row.
+func Rows(tokens []Token) [][]Token {
+	lines := groupLines(validTokens(tokens))
+	rows := make([][]Token, len(lines))
+	for index, line := range lines {
+		rows[index] = line.tokens
+	}
+	return rows
+}

@@ -171,9 +171,44 @@ footer p { margin: .35em 0; }
   .scans { min-height: 0; max-height: 55vh; }
   header { padding: 19px 14px; }
 }
+.template-panel, .extracted-fields {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.template-panel summary { cursor: pointer; font-weight: 650; }
+.template-panel p { margin: 8px 0; }
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+  margin: 8px 0;
+}
+.field-row label { display: grid; gap: 3px; }
+.field-row input, #template-name, #template-marker {
+  width: 150px;
+  max-width: 100%;
+  font: inherit;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.field-row input[type="number"] { width: 75px; }
+.reviewed { display: inline-block; margin: 0 0 8px; }
+.scan-frame { position: relative; width: fit-content; max-width: 100%; margin: 0 0 12px; }
+.scans.zoomed .scan-frame { max-width: none; }
+.evidence-box {
+  position: absolute;
+  background: #ffdf3860;
+  outline: 2px solid #9e6100;
+  pointer-events: none;
+}
 </style>
 </head>
-<body>
+<body data-report="{{.ID}}" data-batch="{{.Batch}}">
 <header><p>Clip Review</p><h1>{{.Name}}</h1></header>
 <main>
   <div class="toolbar">
@@ -181,7 +216,7 @@ footer p { margin: .35em 0; }
       <button id="previous" type="button">Previous</button>
       <label for="page-select">Page</label>
       <select id="page-select">
-        {{range .Pages}}<option value="{{.Number}}">{{.Number}}{{if .Warnings}} · Needs review{{end}}</option>{{end}}
+        {{range $index, $page := .Pages}}<option value="{{$index}}">{{$page.Source}} · {{$page.Number}}{{if $page.Warnings}} · Needs review{{end}}</option>{{end}}
       </select>
       <button id="next" type="button">Next</button>
       <button id="flagged" type="button">Next flagged</button>
@@ -190,11 +225,34 @@ footer p { margin: .35em 0; }
       <button class="primary" data-export="txt" type="button">Export text</button>
       <button data-export="md" type="button">Markdown</button>
       <button data-export="csv" type="button">CSV</button>
+      {{if .Batch}}<button id="document-archive" type="button">Text files (ZIP)</button>{{end}}
+      <button id="save-session" type="button">Save session</button>
+      <button id="load-session" type="button">Resume session</button>
+      <input id="session-file" type="file" accept=".json,application/json" hidden>
     </div>
   </div>
-  {{range .Pages}}
-  <section class="page" data-page="{{.Number}}" data-flagged="{{if .Warnings}}true{{else}}false{{end}}" aria-labelledby="page-{{.Number}}">
-    <h2 id="page-{{.Number}}">Page {{.Number}}</h2>
+  {{if .Skipped}}<details class="warning"><summary>Skipped documents</summary><ul>{{range .Skipped}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
+  <details id="template-panel" class="template-panel">
+    <summary>Extraction template</summary>
+    <p>Use the printed labels on a sample document. Clip matches those labels and reads the following words on the same line.</p>
+    <div class="editor-actions">
+      <label>Template name <input id="template-name" maxlength="100"></label>
+      <label>Match printed text <input id="template-marker" maxlength="160" placeholder="Optional supplier name"></label>
+      <button id="add-field" type="button">Add field</button>
+      <button id="apply-template" type="button">Apply template</button>
+      <button id="save-template" type="button">Save template</button>
+      <button id="load-template" type="button">Load template</button>
+      <input id="template-file" type="file" accept=".json,application/json" hidden>
+      <button id="export-fields" type="button" disabled>Export fields CSV</button>
+    </div>
+    <div id="template-fields"></div>
+  </details>
+  {{range $index, $page := .Pages}}
+  <section class="page" data-page="{{.Number}}" data-source="{{.Source}}" data-flagged="{{if .Warnings}}true{{else}}false{{end}}" aria-labelledby="page-{{$index}}">
+    <h2 id="page-{{$index}}">{{.Source}} · Page {{.Number}}</h2>
+    <label class="reviewed"><input class="reviewed-check" type="checkbox"> Mark reviewed</label>
+    <div class="word-evidence" hidden>{{.Evidence}}</div>
+    <div class="extracted-fields" hidden></div>
     {{if .Warnings}}<div class="warning"><strong>Needs review</strong><ul>{{range .Warnings}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
     <div class="panes">
       <section class="card">
@@ -203,19 +261,19 @@ footer p { margin: .35em 0; }
           {{if .Scans}}<button type="button" class="scan-zoom" aria-pressed="false">Zoom scan</button>{{end}}
         </div>
         <div class="scans">
-          {{range .Scans}}<img src="data:image/jpeg;base64,{{.}}" alt="Embedded scan" loading="lazy">{{else}}<p>No embedded scan is available for this page.</p>{{end}}
+          {{range .Scans}}<div class="scan-frame"><img src="data:image/jpeg;base64,{{.}}" alt="Embedded scan" loading="lazy"></div>{{else}}<p>No embedded scan is available for this page.</p>{{end}}
         </div>
       </section>
       <section class="card editor">
-        <h3><label for="text-{{.Number}}">Extracted text</label></h3>
+        <h3><label for="text-{{$index}}">Extracted text</label></h3>
         <div class="editor-actions"><button type="button" class="column-break">Insert column break</button></div>
-        <textarea id="text-{{.Number}}" aria-describedby="edit-help" wrap="off" spellcheck="false">{{.Text}}</textarea>
+        <textarea id="text-{{$index}}" aria-describedby="edit-help" wrap="off" spellcheck="false">{{.Text}}</textarea>
       </section>
     </div>
   </section>
   {{end}}
   <footer>
-    <p id="edit-help">Edits stay in this tab until you export. Use column breaks or two spaces between CSV cells.</p>
+    <p id="edit-help">Save a session file to resume edits later. Use column breaks or two spaces between CSV cells.</p>
     {{if .PDF}}<p>PDF previews show embedded scan images. Page overlays may be absent.</p>{{end}}
     <p id="export-status" role="status"></p>
   </footer>

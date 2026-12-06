@@ -18,10 +18,11 @@ func runReview(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	output := flags.String("output", "", "Save the report to a new .html file")
 	noOpen := flags.Bool("no-open", false, "Write the report without opening it")
+	batch := flags.Bool("batch", false, "Review supported files in a folder")
 	enhance := flags.Bool("enhance", false, "Always use enhanced OCR")
 	language := flags.String("lang", "auto", "OCR language from an installed model pack")
 	flags.Usage = func() {
-		fmt.Fprintln(flags.Output(), "Usage: clip --review [--output report.html] [--no-open] [--enhance] [--lang language] <image | scanned PDF>")
+		fmt.Fprintln(flags.Output(), "Usage: clip --review [--output report.html] [--no-open] [--enhance] [--lang language] [--batch] <image | scanned PDF | folder>")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -42,7 +43,7 @@ func runReview(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 	report, err := review.Write(ctx, flags.Arg(0), *output, parser.Selection{
 		Enhance: *enhance, Language: *language, Layout: "exact",
-	})
+	}, *batch)
 	if err != nil {
 		fmt.Fprintln(stderr, "Clip review:", err)
 		return 1

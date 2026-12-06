@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Review a folder of scans, save and restore local sessions, and export a batch CSV or a ZIP of corrected text files.
+- Reuse local extraction templates with source highlights, missing-field warnings, and subtotal-plus-tax checks.
+
 - Review OCR beside source scans, edit results, and export corrected text, Markdown, or CSV with `clip --review`.
 
 ## [4.1.0] - 2026-12-05

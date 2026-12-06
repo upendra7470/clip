@@ -1,7 +1,10 @@
 "use strict";
 
 const pages = [...document.querySelectorAll("[data-page]")];
-const flagged = pages.filter(page => page.dataset.flagged === "true");
+const isBatch = document.body.dataset.batch === "true";
+const editorFor = page => page.querySelector("textarea");
+const reviewedFor = page => page.querySelector(".reviewed-check");
+const flagged = () => pages.filter(page => (page.dataset.flagged === "true" || page.dataset.templateFlagged === "true") && !reviewedFor(page).checked);
 const selector = document.querySelector("#page-select");
 const previous = document.querySelector("#previous");
 const next = document.querySelector("#next");
@@ -13,10 +16,17 @@ let dirty = false;
 function showPage(index) {
   current = index;
   pages.forEach((page, position) => { page.hidden = position !== index; });
-  selector.value = pages[index].dataset.page;
+  selector.selectedIndex = index;
+  pages.forEach((page, position) => {
+    let state = "";
+    if (reviewedFor(page).checked) state = " · Reviewed";
+    else if (page.dataset.flagged === "true" || page.dataset.templateFlagged === "true") state = " · Needs review";
+    selector.options[position].textContent = page.dataset.source + " · " + page.dataset.page + state;
+  });
   previous.disabled = index === 0;
   next.disabled = index === pages.length - 1;
-  nextFlagged.disabled = flagged.length === 0 || (flagged.length === 1 && flagged[0] === pages[index]);
+  const pending = flagged();
+  nextFlagged.disabled = pending.length === 0 || (pending.length === 1 && pending[0] === pages[index]);
 }
 
 function csvCell(value) {
@@ -34,10 +44,11 @@ function exportCSV() {
       if (!line.trim()) return;
       const cells = line.replace(/^ +| +$/g, "").split(/\t| {2,}/).map(cell => cell.trim());
       width = Math.max(width, cells.length);
-      records.push([page.dataset.page, String(index + 1), ...cells]);
+      const source = isBatch ? [page.dataset.source] : [];
+      records.push([...source, page.dataset.page, String(index + 1), ...cells]);
     });
   }
-  const columns = ["page", "row", ...Array.from({length: width}, (_, index) => "column_" + (index + 1))];
+  const columns = [...(isBatch ? ["source"] : []), "page", "row", ...Array.from({length: width}, (_, index) => "column_" + (index + 1))];
   const rows = records.map(row => Array.from({length: columns.length}, (_, index) => csvCell(row[index] ?? "")).join(","));
   return [columns.join(","), ...rows].join("\r\n") + "\r\n";
 }
@@ -61,28 +72,36 @@ function download(format) {
     text = pages.map(page => page.querySelector("textarea").value).join("\n\n");
   }
   const mime = {csv: "text/csv", md: "text/markdown", txt: "text/plain"};
-  const url = URL.createObjectURL(new Blob([text], {type: mime[format] + ";charset=utf-8"}));
+  saveFile("clip-reviewed." + format, text, mime[format] + ";charset=utf-8");
+}
+
+function saveFile(filename, content, mime) {
+  const url = URL.createObjectURL(new Blob([content], {type: mime}));
   const link = document.createElement("a");
   link.href = url;
-  link.download = "clip-reviewed." + format;
+  link.download = filename;
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
-  dirty = false;
-  status.textContent = "Downloaded " + link.download;
+  status.textContent = "Downloaded " + filename;
 }
 
 selector.addEventListener("change", () => showPage(selector.selectedIndex));
 previous.addEventListener("click", () => showPage(current - 1));
 next.addEventListener("click", () => showPage(current + 1));
 nextFlagged.addEventListener("click", () => {
-  const nextPage = flagged.find(page => Number(page.dataset.page) > current + 1) ?? flagged[0];
-  showPage(Number(nextPage.dataset.page) - 1);
+  const pending = flagged();
+  const nextPage = pending.find(page => pages.indexOf(page) > current) ?? pending[0];
+  if (nextPage) showPage(pages.indexOf(nextPage));
 });
 
 for (const page of pages) {
-  const editor = page.querySelector("textarea");
+  const editor = editorFor(page);
+  reviewedFor(page).addEventListener("change", () => {
+    dirty = true;
+    showPage(current);
+  });
   const zoom = page.querySelector(".scan-zoom");
   if (zoom) {
     zoom.addEventListener("click", () => {
@@ -106,4 +125,4 @@ window.addEventListener("beforeunload", event => {
   event.returnValue = "";
 });
 
-showPage(flagged.length ? Number(flagged[0].dataset.page) - 1 : 0);
+showPage(Math.max(0, pages.indexOf(flagged()[0])));
