@@ -16,24 +16,9 @@ const maxBatchFiles = 30
 
 func readBatch(ctx context.Context, dir string, selection parser.Selection) (document, error) {
 	batch := document{Name: filepath.Base(dir), Batch: true}
-	entries, err := os.ReadDir(dir)
+	paths, err := scanPaths(dir)
 	if err != nil {
 		return batch, err
-	}
-	var paths []string
-	for _, entry := range entries {
-		if !entry.Type().IsRegular() {
-			continue
-		}
-		path := filepath.Join(dir, entry.Name())
-		info, err := entry.Info()
-		if err != nil || !info.Mode().IsRegular() {
-			continue
-		}
-		kind, err := detect.Type(path)
-		if err == nil && (kind == filetype.FileTypeImage || kind == filetype.FileTypePDF) {
-			paths = append(paths, path)
-		}
 	}
 	if len(paths) > maxBatchFiles {
 		return batch, fmt.Errorf("review batches support up to %d documents", maxBatchFiles)
@@ -61,4 +46,27 @@ func readBatch(ctx context.Context, dir string, selection parser.Selection) (doc
 		return batch, errors.New("no supported images or scanned PDFs in the folder")
 	}
 	return batch, nil
+}
+
+func scanPaths(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
+		info, err := entry.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		kind, err := detect.Type(path)
+		if err == nil && (kind == filetype.FileTypeImage || kind == filetype.FileTypePDF) {
+			paths = append(paths, path)
+		}
+	}
+	return paths, nil
 }
