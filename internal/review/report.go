@@ -3,11 +3,12 @@ package review
 import (
 	"context"
 	"crypto/sha256"
-	_ "embed"
+	"embed"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,14 +22,21 @@ var markup string
 //go:embed report.js
 var script string
 
+//go:embed batch.js templates.js archive.js
+var scripts embed.FS
+
 var reportTemplate = template.Must(template.New("review").Parse(markup))
 
 // Write creates a private, offline report and returns its absolute path.
-func Write(ctx context.Context, input, destination string, selection parser.Selection) (string, error) {
+func Write(ctx context.Context, input, destination string, selection parser.Selection, batch bool) (string, error) {
 	if destination != "" && !strings.EqualFold(filepath.Ext(destination), ".html") {
 		return "", errors.New("review output must use the .html extension")
 	}
-	doc, err := read(ctx, input, selection)
+	readInput := read
+	if batch {
+		readInput = readBatch
+	}
+	doc, err := readInput(ctx, input, selection)
 	if err != nil {
 		return "", err
 	}
@@ -55,14 +63,30 @@ func writeReport(destination string, doc document) error {
 	if err != nil {
 		return err
 	}
-	javascript := strings.ReplaceAll(script, "\r\n", "\n")
+	var source strings.Builder
+	source.WriteString(script)
+	for _, name := range []string{"archive.js", "batch.js", "templates.js"} {
+		content, _ := scripts.ReadFile(name)
+		source.WriteByte('\n')
+		source.Write(content)
+	}
+	javascript := strings.ReplaceAll(source.String(), "\r\n", "\n")
+	hash := sha256.New()
+	for _, page := range doc.Pages {
+		fmt.Fprintf(hash, "%q:%d:%q:%q;", page.Source, page.Number, page.Text, page.Evidence)
+		for _, scan := range page.Scans {
+			io.WriteString(hash, scan)
+		}
+	}
 	digest := sha256.Sum256([]byte(javascript))
 	data := struct {
 		document
+		ID     string
 		Policy string
 		Script template.JS
 	}{
 		document: doc,
+		ID:       fmt.Sprintf("%x", hash.Sum(nil)),
 		Policy:   fmt.Sprintf("default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-%s'; base-uri 'none'; form-action 'none'", base64.StdEncoding.EncodeToString(digest[:])),
 		// The report script is embedded source code. Document values use template escaping.
 		Script: template.JS(javascript),
