@@ -1,6 +1,14 @@
 $ErrorActionPreference = "Stop"
 
-$clip = (Get-Command clip -ErrorAction Stop).Source
+$command = Get-Command clip-ocr.exe -CommandType Application -ErrorAction SilentlyContinue
+$legacyPath = Join-Path $HOME ".local\bin\clip.exe"
+if ($command) {
+    $clip = $command.Source
+} elseif (Test-Path -LiteralPath $legacyPath -PathType Leaf) {
+    $clip = $legacyPath
+} else {
+    throw "Install Clip and open a new PowerShell window before installing the context-menu actions."
+}
 $fileKey = "HKCU:\Software\Classes\*\shell\ClipSmart"
 $directoryKey = "HKCU:\Software\Classes\Directory\shell\ClipSmart"
 

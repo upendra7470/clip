@@ -69,10 +69,15 @@ jobs:
         env:
           CLIP_INSTALL_SCRIPT: https://raw.githubusercontent.com/${{ github.event.pull_request.head.repo.full_name || github.repository }}/${{ github.event.pull_request.head.sha || github.sha }}/install.ps1
         run: |
-          set "CLIP_INSTALL_DIR=%RUNNER_TEMP%\clip-install-cmd"
-          powershell.exe -NoProfile -Command "(Invoke-WebRequest -UseBasicParsing -ErrorAction Stop '%CLIP_INSTALL_SCRIPT%').Content | Invoke-Expression"
+          set "CLIP_INSTALL_DIR=%RUNNER_TEMP%\clip OCR install"
+          powershell.exe -NoProfile -NonInteractive -Command "(Invoke-WebRequest -UseBasicParsing -ErrorAction Stop '%CLIP_INSTALL_SCRIPT%').Content | Invoke-Expression"
           if errorlevel 1 exit /b 1
-          "%CLIP_INSTALL_DIR%\clip.exe" --version
+          powershell.exe -NoProfile -NonInteractive -Command "if (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -notcontains '%CLIP_INSTALL_DIR%') { exit 1 }"
+          if errorlevel 1 exit /b 1
+          set "PATH=%PATH%;%CLIP_INSTALL_DIR%"
+          clip-ocr --version
+          if errorlevel 1 exit /b 1
+          clip-ocr --ocr-status
 
       - name: Smoke test the Windows installer from PowerShell
         if: runner.os == 'Windows'
@@ -80,10 +85,16 @@ jobs:
         env:
           CLIP_INSTALL_SCRIPT: https://raw.githubusercontent.com/${{ github.event.pull_request.head.repo.full_name || github.repository }}/${{ github.event.pull_request.head.sha || github.sha }}/install.ps1
         run: |
-          $env:CLIP_INSTALL_DIR = Join-Path $env:RUNNER_TEMP "clip-install-powershell"
-          powershell.exe -NoProfile -Command "(Invoke-WebRequest -UseBasicParsing -ErrorAction Stop '$env:CLIP_INSTALL_SCRIPT').Content | Invoke-Expression"
+          $env:CLIP_INSTALL_DIR = Join-Path $env:RUNNER_TEMP "clip OCR install"
+          powershell.exe -NoProfile -NonInteractive -Command "(Invoke-WebRequest -UseBasicParsing -ErrorAction Stop '$env:CLIP_INSTALL_SCRIPT').Content | Invoke-Expression"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & (Join-Path $env:CLIP_INSTALL_DIR "clip.exe") --version
+          if (([Environment]::GetEnvironmentVariable("Path", "User") -split ";") -notcontains $env:CLIP_INSTALL_DIR) {
+            throw "The Clip directory was not added to the user PATH."
+          }
+          $env:Path = "$env:Path;$env:CLIP_INSTALL_DIR"
+          clip-ocr --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          clip-ocr --ocr-status
 
       - name: Install virtual display for clipboard test
         if: runner.os == 'Linux'
