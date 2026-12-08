@@ -18,6 +18,10 @@ python3 -m pip install "https://github.com/upendra7470/clip/archive/refs/heads/m
 
 From a local checkout, use `python -m pip install .` instead. If the executable is outside your PATH, use `py -m clipocr --version` on Windows or `python3 -m clipocr --version` on macOS and Linux.
 
+## Desktop editor
+
+Open the [desktop editor](EDITOR.md) with `clip-editor` or `clip-python --edit`.
+
 ## Try it
 
 ```sh

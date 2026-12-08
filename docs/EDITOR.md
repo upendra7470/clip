@@ -1,0 +1,29 @@
+# Clip Editor
+
+Clip Editor opens and saves documents in a desktop window. Scan recognition and editing run locally. The original file stays intact when you save an edited copy.
+
+## Open the desktop app
+
+Download and extract the bundle for your computer from the [editor builds](https://github.com/upendra7470/clip/actions/workflows/editor.yml). Open **Clip Editor.exe** on Windows, **Clip Editor.app** on macOS, or **Clip Editor** on Linux. Keep the extracted files together. The bundle includes Python and the OCR engine. Builds are unsigned previews.
+
+If you installed [Clip with Python](PYTHON.md), the same desktop app is available through the `clip-editor` launcher. On Linux, that installation needs Python with Tk; the standalone desktop bundle includes the Tk runtime.
+
+## Edit and save a document
+
+1. Choose **Open file**, or drop a file onto the welcome screen.
+2. Select a page, slide, sheet, or text block in the sidebar. For scans, the original image sits beside the editable text. The uncertainty menu highlights low-confidence OCR results on the page.
+3. Make your changes. Clip keeps a local draft associated with that version of the source file. If you reopen the file, Clip offers to restore the draft.
+4. Use **Save copy** to save an edited native-format file, or **Export** to choose an export format.
+
+| File | Editing and output |
+|---|---|
+| PDF and images | Correct text page by page. Reorder or exclude PDF pages. Save a searchable PDF, or export editable Word or plain text. |
+| DOCX | Edit supported body paragraphs and text inside tables. Save a DOCX copy. |
+| XLSX | Edit scalar cells and formulas. Use **Go to cell** to edit a blank cell. Save an XLSX copy. |
+| PPTX | Edit existing text boxes and table text by slide. Save a PPTX copy. |
+| UTF-8 TXT, Markdown, CSV | Edit the source text and save it in the same format. |
+| Other Clip extraction formats | Edit the extracted text and export it to Word or plain text. |
+
+A searchable PDF export renders every selected page as an image and adds an invisible layer with your corrected text. The searchable text positions are approximate. The visible content stays visible, including any text you remove from the searchable layer. PDF forms, annotations as interactive objects, links, and underlying vectors are outside this export format.
+
+Office editing is limited to the supported text and cell operations. Layout editing, spreadsheet formula recalculation, and fidelity for advanced Office features are outside this version. Save an edited copy and review it in your Office app before using it as your primary document.

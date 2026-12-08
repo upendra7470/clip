@@ -47,6 +47,7 @@ def parser():
     modes = cli.add_mutually_exclusive_group()
     modes.add_argument("--verify-manifest", type=Path)
     modes.add_argument("--make-searchable", action="store_true")
+    modes.add_argument("--edit", action="store_true", help="open a local document in the desktop editor")
     modes.add_argument("--schema", choices=("invoice", "receipt", "form", "table"))
     modes.add_argument("--tables", action="store_const", const="table", dest="schema")
     modes.add_argument("--summarize", action="store_true")
@@ -163,6 +164,10 @@ def _apply_preset(args):
 
 
 def run(args):
+    if args.edit:
+        from .editor.window import main as editor_main
+
+        return editor_main([args.source] if args.source else [])
     if _apply_preset(args):
         return 0
     if (not 1 <= args.jobs <= 16 or not 0 <= args.min_quality <= 100 or args.chunks < 0

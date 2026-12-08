@@ -32,6 +32,10 @@ Run `clip update` on macOS or Linux, or `clip-ocr update` on Windows. Add `--ena
 
 For manual downloads, a custom install directory, or removal instructions, see the [installation guide](INSTALLATION.md).
 
+## Desktop editor
+
+[Clip Editor](docs/EDITOR.md) opens scans beside editable OCR text and saves corrected PDFs, Word exports, and copies of supported Office documents.
+
 ## Quick start
 
 Put options before the filename and the optional range after it.
