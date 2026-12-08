@@ -4,7 +4,7 @@ Clip Editor opens and saves documents in a desktop window. Scan recognition and 
 
 ## Open the desktop app
 
-Download and extract the bundle for your computer from the [editor builds](https://github.com/upendra7470/clip/actions/workflows/editor.yml). Open **Clip Editor.exe** on Windows, **Clip Editor.app** on macOS, or **Clip Editor** on Linux. Keep the extracted files together. The bundle includes Python and the OCR engine. Builds are unsigned previews.
+Download and extract the bundle for your computer from the [Clip Editor preview release](https://github.com/upendra7470/clip/releases/tag/editor-v0.2.0). Open **Clip Editor.exe** on Windows, **Clip Editor.app** on macOS, or **Clip Editor** on Linux. Keep the extracted files together. The bundle includes Python and the OCR engine. Builds are unsigned previews.
 
 If you installed [Clip with Python](PYTHON.md), the same desktop app is available through the `clip-editor` launcher. On Linux, that installation needs Python with Tk; the standalone desktop bundle includes the Tk runtime.
 

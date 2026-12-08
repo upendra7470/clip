@@ -1,0 +1,71 @@
+name: Publish Desktop Preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_run:
+        description: Successful Clip Editor Bundles run ID
+        type: string
+        required: true
+      release_tag:
+        description: Existing draft editor prerelease tag
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: publish-editor-${{ inputs.release_tag }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUNDLE_RUN: ${{ inputs.bundle_run }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - name: Confirm the draft release matches a successful main build
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BUNDLE_RUN" =~ ^[0-9]+$ ]]
+          [[ "$RELEASE_TAG" =~ ^editor-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          run=$(gh api "repos/$GH_REPO/actions/runs/$BUNDLE_RUN")
+          sha=$(jq -er 'select(.head_branch == "main" and .path == ".github/workflows/editor.yml" and .conclusion == "success") | .head_sha' <<< "$run")
+          release=$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,targetCommitish)
+          jq -e --arg sha "$sha" '.isDraft and .isPrerelease and .targetCommitish == $sha' <<< "$release"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: archives
+          pattern: clip-editor-*
+          run-id: ${{ inputs.bundle_run }}
+          github-token: ${{ github.token }}
+      - name: Verify and attach the four desktop bundles
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundles=(
+            archives/clip-editor-ubuntu-22.04/clip-editor-linux-x64.tar.gz
+            archives/clip-editor-windows-latest/clip-editor-windows-x64.zip
+            archives/clip-editor-macos-15/clip-editor-darwin-arm64.tar.gz
+            archives/clip-editor-macos-15-intel/clip-editor-darwin-x64.tar.gz
+          )
+          for bundle in "${bundles[@]}"; do
+            [[ -s "$bundle" ]]
+          done
+          for bundle in "${bundles[@]}"; do
+            name=$(basename "$bundle")
+            expected=$(wc -c < "$bundle")
+            existing=$(gh release view "$RELEASE_TAG" --json assets | jq -r --arg name "$name" '.assets[] | select(.name == $name) | .size')
+            if [[ -z "$existing" ]]; then
+              gh release upload "$RELEASE_TAG" "$bundle"
+            else
+              [[ "$existing" -eq "$expected" ]]
+            fi
+          done
+          gh release edit "$RELEASE_TAG" --draft=false --prerelease=true --latest=false
