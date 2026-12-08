@@ -22,15 +22,31 @@ If `~/.local/bin` is not already on `PATH`, add this line to `~/.zshrc` or `~/.b
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-### Windows PowerShell
+### Windows x64
 
-```powershell
-irm https://raw.githubusercontent.com/upendra7470/clip/main/install.ps1 | iex
+Run this one command from Command Prompt or PowerShell. It uses the Windows PowerShell already included with Windows.
+
+```bat
+powershell.exe -NoProfile -Command "(Invoke-WebRequest -UseBasicParsing -ErrorAction Stop 'https://raw.githubusercontent.com/upendra7470/clip/main/install.ps1').Content | Invoke-Expression"
 ```
 
-The installer places `clip.exe` in `%USERPROFILE%\.local\bin` and adds that directory to the user `PATH`. Open a new terminal after installation if the current terminal does not find `clip`.
+The installer verifies the SHA-256 checksum, places `clip.exe` in `%USERPROFILE%\.local\bin`, and adds that directory to your user `PATH`. Open a new terminal to pick up the PATH change. Use the full path to select Clip OCR because Windows also includes a command named `clip.exe`.
 
-## Verify
+In Command Prompt:
+
+```bat
+"%USERPROFILE%\.local\bin\clip.exe" --version
+"%USERPROFILE%\.local\bin\clip.exe" --ocr-status
+```
+
+In PowerShell:
+
+```powershell
+& "$HOME\.local\bin\clip.exe" --version
+& "$HOME\.local\bin\clip.exe" --ocr-status
+```
+
+## Verify on macOS and Linux
 
 ```sh
 clip --version
