@@ -27,24 +27,21 @@ export PATH="$HOME/.local/bin:$PATH"
 Run this one command from Command Prompt or PowerShell. It uses the Windows PowerShell already included with Windows.
 
 ```bat
-powershell.exe -NoProfile -Command "(Invoke-WebRequest -UseBasicParsing -ErrorAction Stop 'https://raw.githubusercontent.com/upendra7470/clip/main/install.ps1').Content | Invoke-Expression"
+powershell.exe -NoProfile -NonInteractive -Command "(Invoke-WebRequest -UseBasicParsing -ErrorAction Stop 'https://raw.githubusercontent.com/upendra7470/clip/main/install.ps1').Content | Invoke-Expression"
 ```
 
-The installer verifies the SHA-256 checksum, places `clip.exe` in `%USERPROFILE%\.local\bin`, and adds that directory to your user `PATH`. Open a new terminal to pick up the PATH change. Use the full path to select Clip OCR because Windows also includes a command named `clip.exe`.
+The command uses built-in Windows PowerShell and runs non-interactively. It verifies the SHA-256 checksum, installs `clip-ocr.exe` in `%USERPROFILE%\.local\bin`, adds the directory to your user `PATH`, and prints the installed version. This uses the current user’s install directory and needs no administrator privileges.
 
-In Command Prompt:
+Close and reopen your terminal application to pick up the PATH change. From either shell, run:
 
 ```bat
-"%USERPROFILE%\.local\bin\clip.exe" --version
-"%USERPROFILE%\.local\bin\clip.exe" --ocr-status
+clip-ocr --version
+clip-ocr --ocr-status
 ```
 
-In PowerShell:
+If the current terminal still has the old PATH, use the installed path. In Command Prompt, run `"%USERPROFILE%\.local\bin\clip-ocr.exe" --version`. In PowerShell, run `& "$HOME\.local\bin\clip-ocr.exe" --version`.
 
-```powershell
-& "$HOME\.local\bin\clip.exe" --version
-& "$HOME\.local\bin\clip.exe" --ocr-status
-```
+Existing Windows users can run the installer again to get the `clip-ocr` command. Windows supplies its own `clip.exe`, so use `clip-ocr` to select the OCR tool.
 
 ## Verify on macOS and Linux
 
@@ -68,7 +65,7 @@ clip update --disable
 
 `clip update` checks GitHub immediately and applies a newer stable release when one is available. `clip update --status` shows the installed version, the last recorded check time, and its outcome. With automatic updates enabled, normal Clip commands can start a background check once every 24 hours. Starting with Clip v4.1.0, the updater verifies the Sigstore attestation for the SHA-256 checksums published by Clip’s release workflow. It then verifies the matching executable against its checksum before installing it. The install directory must be writable by your user.
 
-Windows also provides a system command named `clip.exe`. If it takes precedence on PATH, run `& "$HOME\.local\bin\clip.exe" update` in PowerShell, with the same update options. Windows may retain a `.clip-previous` backup until the next update.
+On Windows, use `clip-ocr update` with the same options. Windows may retain a `.clip-previous` backup until the next update.
 
 If your current Clip release predates the updater, run the installer above once after a release containing the updater is published.
 
@@ -84,7 +81,7 @@ Download one file from [GitHub Releases](https://github.com/upendra7470/clip/rel
 | Linux x64 | `clip_linux_amd64` |
 | Linux ARM64 | `clip_linux_arm64` |
 
-Rename it to `clip` (`clip.exe` on Windows), make it executable on macOS/Linux with `chmod +x clip`, and place it in a directory on `PATH`. Compare its SHA-256 hash with the release's `checksums.txt` before running it in security-sensitive environments.
+Rename it to `clip` (`clip-ocr.exe` on Windows), make it executable on macOS/Linux with `chmod +x clip`, and place it in a directory on `PATH`. Compare its SHA-256 hash with the release's `checksums.txt` before running it in security-sensitive environments.
 
 ## Build from source
 
@@ -110,5 +107,5 @@ rm "$HOME/.local/bin/clip"
 Windows PowerShell:
 
 ```powershell
-Remove-Item "$HOME\.local\bin\clip.exe"
+Remove-Item "$HOME\.local\bin\clip-ocr.exe"
 ```

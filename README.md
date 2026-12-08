@@ -23,12 +23,12 @@ Run `clip --version` to verify the installation. If your shell cannot find the c
 Paste this into either Windows shell.
 
 ```bat
-powershell.exe -NoProfile -Command "(Invoke-WebRequest -UseBasicParsing -ErrorAction Stop 'https://raw.githubusercontent.com/upendra7470/clip/main/install.ps1').Content | Invoke-Expression"
+powershell.exe -NoProfile -NonInteractive -Command "(Invoke-WebRequest -UseBasicParsing -ErrorAction Stop 'https://raw.githubusercontent.com/upendra7470/clip/main/install.ps1').Content | Invoke-Expression"
 ```
 
-Windows also ships a program named `clip.exe`. Verify the OCR version using its installed path. In Command Prompt, run `"%USERPROFILE%\.local\bin\clip.exe" --version`. In PowerShell, run `& "$HOME\.local\bin\clip.exe" --version`. To use the shorter commands below in PowerShell, run `Set-Alias clip "$HOME\.local\bin\clip.exe"`.
+The installer prints the installed version. Open a new terminal window and run `clip-ocr --ocr-status`. On Windows, use `clip-ocr` in the examples below because Windows reserves `clip.exe` for its clipboard command.
 
-Once you install a release with the updater, run `clip update` for a manual upgrade or `clip update --enable` to opt into background updates.
+Run `clip update` on macOS or Linux, or `clip-ocr update` on Windows. Add `--enable` to opt into background updates.
 
 For manual downloads, a custom install directory, or removal instructions, see the [installation guide](INSTALLATION.md).
 
