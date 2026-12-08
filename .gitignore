@@ -41,3 +41,8 @@ dist/
 
 # Dependency directories
 node_modules/
+
+# Python build and bytecode artifacts
+__pycache__/
+*.egg-info/
+/build/

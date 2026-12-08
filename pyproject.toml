@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clip-ocr-python"
+version = "0.1.0"
+description = "Python implementation of Clip for local document extraction and OCR"
+requires-python = ">=3.11,<3.14"
+readme = "docs/PYTHON.md"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+    "defusedxml>=0.7.1,<1",
+    "olefile>=0.47,<1",
+    "openpyxl>=3.1.5,<4",
+    "Pillow>=11,<14",
+    "pypdf>=6.1,<7",
+    "pypdfium2>=5.8,<6",
+    "pyperclip>=1.11,<2",
+    "python-docx>=1.2,<2",
+    "python-pptx>=1.0.2,<2",
+    "PyYAML>=6.0.3,<7",
+    "rapidocr-onnxruntime==1.4.4",
+    "reportlab>=4.4,<5",
+    "striprtf>=0.0.29,<1",
+]
+
+[project.scripts]
+clip-python = "clipocr.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["python"]

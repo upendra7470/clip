@@ -99,6 +99,8 @@ go test ./...
 
 The release workflow embeds the native OCR engine and models. A plain source build uses a placeholder bundle. Use an official binary to try bundled OCR.
 
+The [Python preview](docs/PYTHON.md) installs as `clip-python` and runs its own local extraction and OCR pipeline.
+
 [Changelog](CHANGELOG.md) · [File-manager integrations](integrations/README.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [MIT license](LICENSE)
 
 Compare OCR accuracy, reading order, table alignment, and runtime with the [OCR benchmark](benchmarks/ocr/README.md).

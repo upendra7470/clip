@@ -1,0 +1,133 @@
+"""Private local search, saved presets, and repeatable folder processing."""
+
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import stat
+import time
+from pathlib import Path
+
+from .documents import MAX_FILE, SUPPORTED, read_bounded
+from .reports import write_output
+
+MAX_FILES = 1000
+
+
+def config_dir():
+    if os.name == "nt":
+        path = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "ClipPython"
+    else:
+        path = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "clip-python"
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return path
+
+
+def input_files(path, recursive=False):
+    path = Path(path)
+    if not path.is_dir():
+        return [path]
+    items = path.rglob("*") if recursive else path.iterdir()
+    files = []
+    for file in items:
+        if not file.is_symlink() and file.suffix.lower() in SUPPORTED and file.is_file():
+            files.append(file)
+            if len(files) > MAX_FILES:
+                raise ValueError(f"batch exceeds the {MAX_FILES}-file limit")
+    if not files:
+        raise ValueError("folder does not contain any supported files")
+    return sorted(files)
+
+
+def _db(path):
+    path = Path(path) if path else config_dir() / "library.sqlite3"
+    if not path.exists():
+        try:
+            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            pass
+        else:
+            os.close(descriptor)
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE IF NOT EXISTS documents (source TEXT PRIMARY KEY, stamp TEXT, content TEXT)")
+    return db
+
+
+def index_files(paths, extract, library):
+    changed = 0
+    with _db(library) as db:
+        for path in paths:
+            source = str(path.resolve())
+            info = path.stat()
+            stamp = f"{info.st_mtime_ns}:{info.st_size}"
+            record = db.execute("SELECT stamp FROM documents WHERE source = ?", (source,)).fetchone()
+            if record and record[0] == stamp:
+                continue
+            text = extract(path)
+            db.execute("INSERT INTO documents VALUES (?, ?, ?) ON CONFLICT(source) DO UPDATE SET stamp=excluded.stamp, content=excluded.content",
+                       (source, stamp, text))
+            changed += 1
+    return changed
+
+
+def search(query, library, limit):
+    terms = set(re.findall(r"\w+", query.casefold()))
+    if not terms:
+        raise ValueError("search requires words")
+    matches = []
+    with _db(library) as db:
+        for source, text in db.execute("SELECT source, content FROM documents ORDER BY source"):
+            for number, line in enumerate(text.splitlines(), 1):
+                score = len(terms.intersection(re.findall(r"\w+", line.casefold())))
+                if score:
+                    matches.append((score, source, number, line))
+    ordered = sorted(matches, key=lambda match: (-match[0], match[1], match[2]))
+    return [(f"{source}:{number}", line) for _, source, number, line in ordered[:limit]]
+
+
+def preset_path(name):
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", name):
+        raise ValueError("preset names use up to 64 letters, numbers, hyphens, or underscores")
+    directory = config_dir() / "presets"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    return directory / (name + ".json")
+
+
+def read_json(path, limit=2 << 20):
+    with Path(path).open("rb") as stream:
+        return json.loads(read_bounded(stream, limit))
+
+
+def watch_folder(source, output, extract, *, recursive, once, interval):
+    source, output = Path(source).resolve(), Path(output).resolve()
+    if not source.is_dir():
+        raise ValueError("watch source must be a folder")
+    if output == source or source in output.parents:
+        raise ValueError("choose an output directory outside the watched folder")
+    output.mkdir(mode=0o700, parents=True, exist_ok=True)
+    journal = output / ".clip-python-watch.json"
+    state = read_json(journal) if journal.exists() else {}
+    if not isinstance(state, dict):
+        raise ValueError("invalid folder journal")
+    while True:
+        paths = [p for p in (source.rglob("*") if recursive else source.iterdir())
+                 if not p.is_symlink() and p.suffix.lower() in SUPPORTED and p.is_file()]
+        if len(paths) > MAX_FILES:
+            raise ValueError(f"folder exceeds the {MAX_FILES}-file limit")
+        for path in sorted(paths):
+            info = path.stat()
+            if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_FILE:
+                continue
+            relative = path.relative_to(source).as_posix()
+            stamp = f"{info.st_mtime_ns}:{info.st_size}"
+            if state.get(relative) == stamp:
+                continue
+            name = hashlib.sha256(relative.encode("utf-8")).hexdigest()[:16]
+            text = extract(path)
+            write_output(output / (name + "-" + path.stem[:80] + ".txt"), text)
+            state[relative] = stamp
+            write_output(journal, json.dumps(state, ensure_ascii=False))
+        if once:
+            return
+        time.sleep(interval)
