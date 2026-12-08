@@ -48,4 +48,5 @@ if ($parts -notcontains $installDir) {
 }
 
 Write-Host "Clip installed at $destination"
-Write-Host "Run: clip --version"
+Write-Host ('Verify in Command Prompt: "{0}" --version' -f $destination)
+Write-Host ("Verify in PowerShell: & '{0}' --version" -f $destination.Replace("'", "''"))

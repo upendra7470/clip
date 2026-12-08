@@ -63,12 +63,26 @@ jobs:
           ./install.sh
           "$CLIP_INSTALL_DIR/clip" --version
 
-      - name: Smoke test checksum-verifying installer (Windows)
+      - name: Smoke test the Windows installer from Command Prompt
         if: runner.os == 'Windows'
-        shell: pwsh
+        shell: cmd
+        env:
+          CLIP_INSTALL_SCRIPT: https://raw.githubusercontent.com/${{ github.event.pull_request.head.repo.full_name || github.repository }}/${{ github.event.pull_request.head.sha || github.sha }}/install.ps1
         run: |
-          $env:CLIP_INSTALL_DIR = Join-Path $env:RUNNER_TEMP "clip-install"
-          & .\install.ps1
+          set "CLIP_INSTALL_DIR=%RUNNER_TEMP%\clip-install-cmd"
+          powershell.exe -NoProfile -Command "(Invoke-WebRequest -UseBasicParsing -ErrorAction Stop '%CLIP_INSTALL_SCRIPT%').Content | Invoke-Expression"
+          if errorlevel 1 exit /b 1
+          "%CLIP_INSTALL_DIR%\clip.exe" --version
+
+      - name: Smoke test the Windows installer from PowerShell
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          CLIP_INSTALL_SCRIPT: https://raw.githubusercontent.com/${{ github.event.pull_request.head.repo.full_name || github.repository }}/${{ github.event.pull_request.head.sha || github.sha }}/install.ps1
+        run: |
+          $env:CLIP_INSTALL_DIR = Join-Path $env:RUNNER_TEMP "clip-install-powershell"
+          powershell.exe -NoProfile -Command "(Invoke-WebRequest -UseBasicParsing -ErrorAction Stop '$env:CLIP_INSTALL_SCRIPT').Content | Invoke-Expression"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & (Join-Path $env:CLIP_INSTALL_DIR "clip.exe") --version
 
       - name: Install virtual display for clipboard test

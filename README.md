@@ -18,13 +18,15 @@ curl -fsSL https://raw.githubusercontent.com/upendra7470/clip/main/install.sh | 
 
 Run `clip --version` to verify the installation. If your shell cannot find the command, use `"$HOME/.local/bin/clip" --version`.
 
-**Windows PowerShell** · x64
+**Windows** · x64 · Command Prompt or PowerShell
 
-```powershell
-irm https://raw.githubusercontent.com/upendra7470/clip/main/install.ps1 | iex
+Paste this into either Windows shell.
+
+```bat
+powershell.exe -NoProfile -Command "(Invoke-WebRequest -UseBasicParsing -ErrorAction Stop 'https://raw.githubusercontent.com/upendra7470/clip/main/install.ps1').Content | Invoke-Expression"
 ```
 
-Windows also ships a program named `clip.exe`. To run the installed OCR tool explicitly, use `& "$HOME\.local\bin\clip.exe" --version`. To use the shorter commands below in this PowerShell session, run `Set-Alias clip "$HOME\.local\bin\clip.exe"`.
+Windows also ships a program named `clip.exe`. Verify the OCR version using its installed path. In Command Prompt, run `"%USERPROFILE%\.local\bin\clip.exe" --version`. In PowerShell, run `& "$HOME\.local\bin\clip.exe" --version`. To use the shorter commands below in PowerShell, run `Set-Alias clip "$HOME\.local\bin\clip.exe"`.
 
 Once you install a release with the updater, run `clip update` for a manual upgrade or `clip update --enable` to opt into background updates.
 
