@@ -87,22 +87,12 @@ class AITests(unittest.TestCase):
             self.assertEqual(request.get_header('Authorization'), 'Bearer private')
 
 class EditorAITests(unittest.TestCase):
-    def test_selected_text_is_sent_to_local_model_in_worker(self):
+    def test_opens_document_chat(self):
         from unittest.mock import Mock, patch
         from clipocr.editor.window import Editor
         editor = Mock()
-        editor.active, editor.busy = True, False
-        editor.session.path.name = 'invoice.txt'
-        editor.section, editor.block = 0, 0
-        section = Mock()
-        section.title = 'Page 1'
-        section.blocks = [Mock(title='Text')]
-        editor.session.sections = [section]
-        editor.editor.get.return_value = 'Payment Friday'
-        with patch('clipocr.editor.window.simpledialog.askstring', side_effect=['When?', 'mymodel']):
+        editor.busy = False
+        with patch('clipocr.editor.chat.ChatWindow') as dialog:
             Editor.ask_ai(editor)
-        work, _, _ = editor.run_job.call_args.args
-        with patch('clipocr.editor.window.ai.ask', return_value={}) as ask:
-            work()
-            ask.assert_called_once_with([('invoice.txt · Page 1 · Text', 'Payment Friday')], 'When?',
-                                        provider='ollama', model='mymodel', url='http://127.0.0.1:11434')
+            dialog.assert_called_once_with(editor)
+            editor.capture.assert_called_once()

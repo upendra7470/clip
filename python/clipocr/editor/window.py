@@ -626,28 +626,11 @@ class Editor:
         return "break"
 
     def ask_ai(self):
-        if not self.active or self.busy or not self.session:
+        if self.busy or not self.session:
             return
-        question = simpledialog.askstring("Ask current text", "Question about the selected text block", parent=self.root)
-        if not question:
-            return
-        model = simpledialog.askstring("Local model", "Ollama model name (must be installed locally)", parent=self.root)
-        if not model:
-            return
-        text = self.editor.get("1.0", "end-1c")
-        section = self.session.sections[self.section]
-        source = f"{self.session.path.name} · {section.title} · {section.blocks[self.block].title}"
-        def completed(result):
-            dialog = tk.Toplevel(self.root)
-            dialog.title("AI answer and source excerpts")
-            dialog.geometry("760x500")
-            self.label(dialog, "AI answers can be wrong. Verify against the excerpts below.", 10).pack(anchor="w", padx=12, pady=10)
-            output = tk.Text(dialog, wrap="word")
-            output.pack(fill="both", expand=True, padx=12, pady=(0, 12))
-            output.insert("1.0", ai.render(result))
-            output.configure(state="disabled")
-        self.run_job(lambda: ai.ask([(source, text)], question, provider="ollama", model=model,
-                                    url="http://127.0.0.1:11434"), completed, "Asking local model…")
+        self.capture()
+        from .chat import ChatWindow
+        ChatWindow(self)
 
     def mask_preview(self):
         if not self.active or self.busy:
