@@ -17,6 +17,8 @@ If you installed [Clip with Python](PYTHON.md), the same desktop app is availabl
 
 Use **Find** to locate text in the selected block. **Replace** changes all case-sensitive, literal matches in that block; leave the replacement empty to delete them. Use Undo to reverse a replacement. On Windows and Linux, Ctrl+Shift+H opens Replace; on macOS, use Command+Shift+H.
 
+Press F3 to find the next match in the current block; the search wraps back to the beginning. Use **A+** and **A−** to change the editor text size, or use Ctrl (Command on macOS) with +, −, or 0 to enlarge, reduce, or reset it. Text size affects the editor view, not the exported document.
+
 | File | Editing and output |
 |---|---|
 | PDF and images | Correct text page by page. Reorder or exclude PDF pages. Save a searchable PDF, or export editable Word or plain text. |
