@@ -15,6 +15,10 @@ If you installed [Clip with Python](PYTHON.md), the same desktop app is availabl
 3. Make your changes. Clip keeps a local draft associated with that version of the source file. If you reopen the file, Clip offers to restore the draft.
 4. Use **Save copy** to save an edited native-format file, or **Export** to choose an export format.
 
+Use **Find** to locate text in the selected block. **Replace** changes all case-sensitive, literal matches in that block; leave the replacement empty to delete them. Use Undo to reverse a replacement. On Windows and Linux, Ctrl+Shift+H opens Replace; on macOS, use Command+Shift+H.
+
+Press F3 to find the next match in the current block; the search wraps back to the beginning. Use **A+** and **A−** to change the editor text size, or use Ctrl (Command on macOS) with +, −, or 0 to enlarge, reduce, or reset it. Text size affects the editor view, not the exported document.
+
 | File | Editing and output |
 |---|---|
 | PDF and images | Correct text page by page. Reorder or exclude PDF pages. Save a searchable PDF, or export editable Word or plain text. |
@@ -31,3 +35,7 @@ Office editing is limited to the supported text and cell operations. Layout edit
 ## Local document library
 
 Choose **Library → Index folder** to index supported files recursively on your computer. Choose **Library → Search library** to find matching text and double-click a result to open its source document. The index stores extracted text locally and can contain sensitive information. Indexing a folder again updates changed files; deleting a source file does not automatically remove its index entry. Search currently returns up to 100 matching lines.
+
+## Batch extraction
+
+Select **Batch** and choose multiple documents, or drop multiple files on the welcome screen. Choose an existing output folder. Clip extracts each document to a separate UTF-8 text file, displays progress, and reports failures without stopping the other files. Files with an existing output name are skipped. Extraction runs locally; this workflow does not edit the source files.
