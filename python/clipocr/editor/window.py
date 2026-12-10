@@ -9,7 +9,8 @@ from tkinter import filedialog, font, messagebox, simpledialog, ttk
 
 from PIL import Image, ImageTk
 
-from ..documents import SUPPORTED
+from ..documents import SUPPORTED, extract
+from ..library import input_files, index_files, search
 from . import export
 from .session import Session
 
@@ -67,6 +68,7 @@ class Editor:
         self.filename.pack(side="left", fill="x", expand=True, anchor="w")
         self.open_button = ttk.Button(top, text="Open file", command=self.pick_file)
         self.open_button.pack(side="right")
+        ttk.Button(top, text="Library", command=self.library_menu).pack(side="right", padx=(0, 8))
         self.export_button = ttk.Button(top, text="Export", command=self.export_menu)
         self.export_button.pack(side="right", padx=(0, 8))
         self.save_button = ttk.Button(top, text="Save copy", style="Primary.TButton", command=self.save_primary)
@@ -231,6 +233,49 @@ class Editor:
             self.open_path(paths[0])
         else:
             self.status_message("Drop one file at a time.")
+
+    def library_menu(self):
+        if self.busy:
+            return
+        menu = tk.Menu(self.root, tearoff=False)
+        menu.add_command(label="Index folder…", command=self.library_index)
+        menu.add_command(label="Search library…", command=self.library_search)
+        menu.tk_popup(self.open_button.winfo_rootx(), self.open_button.winfo_rooty() + self.open_button.winfo_height())
+
+    def library_index(self):
+        folder = filedialog.askdirectory(parent=self.root, title="Choose folder to index")
+        if not folder:
+            return
+        def run():
+            files = input_files(folder, recursive=True)
+            return index_files(files, lambda path: "\n".join(extract(path)), None)
+        self.run_job(run, lambda count: messagebox.showinfo("Library", f"Updated {count} documents in the local index.", parent=self.root), "Indexing documents…")
+
+    def library_search(self):
+        query = simpledialog.askstring("Search library", "Search for words", parent=self.root)
+        if not query:
+            return
+        self.run_job(lambda: search(query, None, 100), self.library_results, "Searching library…")
+
+    def library_results(self, results):
+        if not results:
+            messagebox.showinfo("Library", "No matching text found.", parent=self.root)
+            return
+        window = tk.Toplevel(self.root)
+        window.title("Library search results")
+        window.geometry("750x420")
+        self.label(window, "Double-click a result to open its source document", 11).pack(anchor="w", padx=12, pady=10)
+        listing = tk.Listbox(window, width=90, height=18)
+        listing.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+        for location, line in results:
+            listing.insert("end", f"{location}  —  {line[:180]}")
+        def open_result(_event):
+            selection = listing.curselection()
+            if selection:
+                source, _, _line = results[selection[0]][0].rpartition(":")
+                window.destroy()
+                self.open_path(source)
+        listing.bind("<Double-Button-1>", open_result)
 
     def open_path(self, path):
         if self.busy or not self.flush_draft():

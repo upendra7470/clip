@@ -27,3 +27,7 @@ If you installed [Clip with Python](PYTHON.md), the same desktop app is availabl
 A searchable PDF export renders every selected page as an image and adds an invisible layer with your corrected text. The searchable text positions are approximate. The visible content stays visible, including any text you remove from the searchable layer. PDF forms, annotations as interactive objects, links, and underlying vectors are outside this export format.
 
 Office editing is limited to the supported text and cell operations. Layout editing, spreadsheet formula recalculation, and fidelity for advanced Office features are outside this version. Save an edited copy and review it in your Office app before using it as your primary document.
+
+## Local document library
+
+Choose **Library → Index folder** to index supported files recursively on your computer. Choose **Library → Search library** to find matching text and double-click a result to open its source document. The index stores extracted text locally and can contain sensitive information. Indexing a folder again updates changed files; deleting a source file does not automatically remove its index entry. Search currently returns up to 100 matching lines.
