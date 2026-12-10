@@ -23,3 +23,7 @@ Library → Browse library lists indexed documents, character counts, and missin
 ## v5.4 — batch jobs
 
 Batch now offers text, Markdown, JSON, and Word outputs with per-file results, Cancel, Retry failed, and Save report. Cancel is cooperative: an in-progress OCR call finishes before cancellation is observed, and the cancelled file is not written. Retry keeps the selected format/destination and attempts only failed or cancelled items. Existing outputs are never replaced. Reports include source paths and errors and should be treated as local document metadata.
+
+## v5.5 — visual table editor
+
+Table opens a cell grid with a selector for separate contiguous tables in the current block. Double-click cells to correct values; source-line numbers remain fixed. Export selected CSV or all tables to a multi-sheet Excel workbook/JSON with source references. Corrections apply to exports, not the document text. Table detection remains based on separators and can require manual review.
