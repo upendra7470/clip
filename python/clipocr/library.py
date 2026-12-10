@@ -132,3 +132,36 @@ def watch_folder(source, output, extract, *, recursive, once, interval):
         if once:
             return
         time.sleep(interval)
+
+
+def list_documents(library=None, suffix='', query=''):
+    """List metadata without returning the index's full document contents."""
+    with closing(_db(library)) as db, db:
+        rows = db.execute('SELECT source, length(content) FROM documents ORDER BY source').fetchall()
+    return [{'source': source, 'characters': count, 'missing': not Path(source).is_file()}
+            for source, count in rows if (not suffix or Path(source).suffix.lower() == suffix.lower())
+            and query.casefold() in source.casefold()]
+
+
+def remove_documents(sources, library=None):
+    """Delete index entries only, never source files."""
+    with closing(_db(library)) as db, db:
+        db.executemany('DELETE FROM documents WHERE source = ?', [(str(source),) for source in sources])
+
+
+def refresh_documents(extract, library=None):
+    """Refresh independently; a failed extraction keeps its previous entry."""
+    report = {'updated': 0, 'removed': 0, 'errors': []}
+    for item in list_documents(library):
+        path = Path(item['source'])
+        try:
+            if not path.exists():
+                remove_documents([str(path)], library)
+                report['removed'] += 1
+            elif not path.is_file():
+                raise ValueError('Source is no longer a regular file')
+            else:
+                report['updated'] += index_files([path], extract, library)
+        except (OSError, ValueError) as error:
+            report['errors'].append({'source': str(path), 'error': str(error)})
+    return report

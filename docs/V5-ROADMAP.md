@@ -15,3 +15,7 @@ Ask AI now scans all retained pages/sections, including current corrections. The
 ## v5.2 — provider settings and streaming
 
 Chat has saved non-secret provider settings, a connection test that sends only sample text, streamed responses, and Cancel request. Cloud document requests require a confirmation showing the destination. Set cloud credentials with CLIP_AI_KEY before launch; keys are not saved. Cancellation stops consuming the stream at its next read; an idle socket times out after 30 seconds. A provider may continue generating or charging after cancellation. Failed/partial answers are not added to conversation history.
+
+## v5.3 — library browser
+
+Library → Browse library lists indexed documents, character counts, and missing-source status. Filter by filename/path and format; double-click to open. Refresh re-extracts changed sources and removes missing entries. A failed refresh preserves the prior index entry and reports the failure. Remove selected deletes index data only; source files are untouched. The index still contains plaintext extracted content.
