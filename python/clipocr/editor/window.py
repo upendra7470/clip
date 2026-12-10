@@ -160,11 +160,13 @@ class Editor:
         editor_tools.pack(fill="x")
         ttk.Button(editor_tools, text="A−", width=3, command=lambda: self.zoom_text(-1)).pack(side="left")
         ttk.Button(editor_tools, text="A+", width=3, command=lambda: self.zoom_text(1)).pack(side="left", padx=(0, 4))
-        ttk.Button(editor_tools, text="Find", command=self.find).pack(side="left")
-        ttk.Button(editor_tools, text="Ask AI", command=self.ask_ai).pack(side="left", padx=(0, 6))
-        ttk.Button(editor_tools, text="Mask text", command=self.mask_preview).pack(side="left", padx=(0, 6))
-        ttk.Button(editor_tools, text="Table", command=self.table_preview).pack(side="left", padx=(0, 6))
-        ttk.Button(editor_tools, text="Replace", command=self.replace_all).pack(side="left", padx=(0, 6))
+        actions = ttk.Menubutton(editor_tools, text="Text tools")
+        menu = tk.Menu(actions, tearoff=False)
+        for label, command in [("Find", self.find), ("Replace", self.replace_all), ("Ask AI", self.ask_ai),
+                               ("Mask text", self.mask_preview), ("Table", self.table_preview)]:
+            menu.add_command(label=label, command=command)
+        actions.configure(menu=menu)
+        actions.pack(side="left", padx=8)
         holder = tk.Frame(edit_pane, bg=WHITE, padx=15, pady=8)
         holder.pack(fill="both", expand=True)
         self.editor = tk.Text(holder, undo=True, wrap="word", bg=WHITE, fg=INK, insertbackground=INK,
@@ -617,6 +619,16 @@ class Editor:
         from .chat import ChatWindow
         ChatWindow(self)
 
+    def redact_pdf(self):
+        if self.busy or not self.session:
+            return
+        if self.session.suffix != '.pdf':
+            messagebox.showinfo('Redact PDF', 'Open a PDF to select permanent redaction regions.', parent=self.root)
+            return
+        self.capture()
+        from .redaction_window import RedactionWindow
+        RedactionWindow(self)
+
     def mask_preview(self):
         if not self.active or self.busy:
             return
@@ -690,6 +702,8 @@ class Editor:
         if not session or self.busy:
             return
         menu = tk.Menu(self.root, tearoff=False)
+        if session.suffix == ".pdf":
+            menu.add_command(label="Redact PDF regions…", command=self.redact_pdf)
         if session.scan:
             menu.add_command(label="Searchable PDF", command=lambda: self.save_dialog("pdf"))
         menu.add_command(label="Editable Word document", command=lambda: self.save_dialog("word"))

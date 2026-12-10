@@ -27,3 +27,7 @@ Batch now offers text, Markdown, JSON, and Word outputs with per-file results, C
 ## v5.5 — visual table editor
 
 Table opens a cell grid with a selector for separate contiguous tables in the current block. Double-click cells to correct values; source-line numbers remain fixed. Export selected CSV or all tables to a multi-sheet Excel workbook/JSON with source references. Corrections apply to exports, not the document text. Table detection remains based on separators and can require manual review.
+
+## v5.6 — permanent PDF region redaction
+
+Open a PDF, choose Export → Redact PDF regions, draw rectangles, and review each page. Export creates a new image-only PDF of retained pages. Region pixels (plus a two-pixel margin) are overwritten before embedding the images. No original PDF streams, text layer, attachments, forms, links, or source metadata are copied. This deliberately sacrifices searchability, vectors, and interactive features to avoid leaving hidden original content under black overlays. Raster resolution is capped at 2,800 pixels on the longest edge; small text may lose detail. Unselected visible content remains and must be reviewed. The original file is protected. Redaction selections are held in memory and are not drafts.
