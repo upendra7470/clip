@@ -290,9 +290,15 @@ class Editor:
         if self.busy:
             return
         menu = tk.Menu(self.root, tearoff=False)
+        menu.add_command(label="Browse library…", command=self.library_browse)
         menu.add_command(label="Index folder…", command=self.library_index)
         menu.add_command(label="Search library…", command=self.library_search)
         menu.tk_popup(self.open_button.winfo_rootx(), self.open_button.winfo_rooty() + self.open_button.winfo_height())
+
+    def library_browse(self):
+        if not self.busy:
+            from .library_browser import LibraryWindow
+            LibraryWindow(self)
 
     def library_index(self):
         folder = filedialog.askdirectory(parent=self.root, title="Choose folder to index")
