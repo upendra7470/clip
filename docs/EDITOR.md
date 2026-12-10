@@ -32,6 +32,9 @@ A searchable PDF export renders every selected page as an image and adds an invi
 
 Office editing is limited to the supported text and cell operations. Layout editing, spreadsheet formula recalculation, and fidelity for advanced Office features are outside this version. Save an edited copy and review it in your Office app before using it as your primary document.
 
+## Review an extracted table
+
+Select a text block and choose **Table**. Clip detects a table using text separators and opens an editable CSV preview. Check the cells, then export to CSV, Excel, or JSON. Detection is heuristic and may miss or combine rows. CSV and Excel exports prefix formula-like cells with an apostrophe to reduce spreadsheet formula execution; JSON preserves the entered text.
 ## Local document library
 
 Choose **Library → Index folder** to index supported files recursively on your computer. Choose **Library → Search library** to find matching text and double-click a result to open its source document. The index stores extracted text locally and can contain sensitive information. Indexing a folder again updates changed files; deleting a source file does not automatically remove its index entry. Search currently returns up to 100 matching lines.
