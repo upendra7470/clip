@@ -7,3 +7,7 @@ These branches are stacked in version order. They do not change the Go CLI's ver
 Separate text tools from the block title so controls no longer compete for the same row. Run desktop bundle checks on pull requests and all editor tests in the packaging workflow. Linux CI uses Xvfb for graphical tests; Windows and macOS run document/export tests and bundle smoke checks.
 
 Release gate: test a real local model, inspect representative scans and the UI on supported platforms, and inspect generated bundles before publishing. No live cloud account or model is assumed available in CI.
+
+## v5.1 — document chat
+
+Ask AI now scans all retained pages/sections, including current corrections. The conversation remembers the last four turns in memory; Clear conversation forgets them. Source links navigate to the original page or text block. PDF sources include original page numbers. The model still receives up to eight retrieved excerpts, not the complete document; references are navigable locations, not proof of answer correctness. Removed pages are excluded.
