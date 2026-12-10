@@ -261,30 +261,9 @@ class Editor:
             self.start_batch(paths)
 
     def start_batch(self, paths):
-        if self.busy:
-            return
-        output = filedialog.askdirectory(parent=self.root, title="Choose batch output folder")
-        if not output:
-            return
-        # Tk widgets are only touched by the main thread; the worker reports via a queue.
-        import queue
-        updates = queue.Queue()
-        def process():
-            return batch.process(paths, output, lambda *args: updates.put(args))
-        def poll():
-            while not updates.empty():
-                number, total, result = updates.get_nowait()
-                self.status_message(f"Processed {number}/{total}: {result[0].name}")
-            if self.busy:
-                self.root.after(100, poll)
-        def done(results):
-            failed = [(path.name, error) for path, _, error in results if error]
-            summary = f"Saved {len(results) - len(failed)} of {len(results)} files to {output}."
-            if failed:
-                summary += "\n\nFailed or already exists:\n" + "\n".join(f"{name}: {error}" for name, error in failed[:10])
-            messagebox.showinfo("Batch extraction", summary, parent=self.root)
-        self.run_job(process, done, "Preparing batch…")
-        self.root.after(100, poll)
+        if not self.busy:
+            from .batch_window import BatchWindow
+            BatchWindow(self, paths)
 
     def library_menu(self):
         if self.busy:

@@ -19,3 +19,7 @@ Chat has saved non-secret provider settings, a connection test that sends only s
 ## v5.3 — library browser
 
 Library → Browse library lists indexed documents, character counts, and missing-source status. Filter by filename/path and format; double-click to open. Refresh re-extracts changed sources and removes missing entries. A failed refresh preserves the prior index entry and reports the failure. Remove selected deletes index data only; source files are untouched. The index still contains plaintext extracted content.
+
+## v5.4 — batch jobs
+
+Batch now offers text, Markdown, JSON, and Word outputs with per-file results, Cancel, Retry failed, and Save report. Cancel is cooperative: an in-progress OCR call finishes before cancellation is observed, and the cancelled file is not written. Retry keeps the selected format/destination and attempts only failed or cancelled items. Existing outputs are never replaced. Reports include source paths and errors and should be treated as local document metadata.
