@@ -45,3 +45,16 @@ The preview has its own manifests, presets, index, and review session files. The
 ## OCR retry selection
 
 When Python OCR retries an image, it compares confidence and recognized text coverage. A retry that contains less than half as many recognized characters as the initial result is excluded, to reduce the risk of losing most of the text. If the initial result is empty, retries remain eligible. This is a heuristic, so review OCR results before relying on them.
+
+## Ask documents with AI
+
+AI answers are optional. For local use, start Ollama and install a model, then run:
+
+```sh
+clip-python --ai-ask "When is payment due?" --ai-model YOUR_MODEL --stdout contract.pdf
+clip-python --ai-ask "Summarize the documents" --ai-model YOUR_MODEL --recursive --stdout ./documents
+```
+
+Clip selects up to eight short excerpts by keyword overlap (or the first excerpts if there is no match), sends them to the model, and displays the answer and extracted-text line references. This is not comprehensive search, and AI-generated citations and answers are not verified. For a machine-readable answer and excerpts, add `--format json`. PDF references refer to lines in extracted text, not original page numbers. The existing `--ask` remains an offline, non-AI evidence search.
+
+For an OpenAI-compatible chat completion provider, explicitly choose `--ai-provider compatible --ai-url https://YOUR_PROVIDER/v1 --ai-model YOUR_MODEL` and set `CLIP_AI_KEY` in your environment. This sends your question and selected document excerpts to that provider, which may charge for requests. URLs must use HTTPS, and Clip does not follow redirects. API keys are read from the environment and are not saved by Clip. Check your provider's compatibility and privacy policies before use.

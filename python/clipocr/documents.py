@@ -162,8 +162,6 @@ def _legacy_slides(path):
 
 
 def _text_units(path, suffix):
-    from defusedxml.ElementTree import fromstring
-
     with path.open("rb") as stream:
         data = read_bounded(stream)
     text = data.decode("utf-8-sig", errors="replace")
@@ -183,6 +181,8 @@ def _text_units(path, suffix):
 
         return rtf_to_text(data.decode("latin-1")).splitlines()
     if suffix == ".xml":
+        from defusedxml.ElementTree import fromstring
+
         root = fromstring(data)
         return [ElementTree.tostring(entry, encoding="unicode") for entry in list(root) or [root]]
     if suffix in {".yaml", ".yml"}:

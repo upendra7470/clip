@@ -92,6 +92,10 @@ clip --recursive --jobs 4 --format jsonl --stdout ./reports
 
 The URL example reads Clip's changelog from GitHub. Extraction and OCR run on your computer. Use `clip --help-all` for the complete option reference or see the [pipeline guide](docs/V4.0.md) for input limits and Windows examples.
 
+## Ask documents with AI (Python preview)
+
+With an installed, running local Ollama model, ask a question using `clip-python --ai-ask "When is payment due?" --ai-model YOUR_MODEL --stdout report.pdf`. Clip shows the answer alongside selected source excerpts. In Clip Editor, **Ask AI** works on the selected text block. A cloud provider can also be configured explicitly through the Python CLI. Check AI answers against the excerpts: retrieval is limited and citations are not automatically verified. See the [AI guide](docs/PYTHON.md#ask-documents-with-ai) for setup, privacy, and limitations.
+
 ## Development
 
 Build from the repository root with the Go version specified in [go.mod](go.mod).

@@ -52,6 +52,7 @@ def parser():
     modes.add_argument("--tables", action="store_const", const="table", dest="schema")
     modes.add_argument("--summarize", action="store_true")
     modes.add_argument("--ask")
+    modes.add_argument("--ai-ask", help="ask an optional local or cloud model")
     modes.add_argument("--compare", type=Path)
     modes.add_argument("--sensitive", action="store_true")
     modes.add_argument("--redact", action="store_true")
@@ -66,6 +67,9 @@ def parser():
     modes.add_argument("--preset-save")
     modes.add_argument("--preset-run")
     modes.add_argument("--preset-delete")
+    cli.add_argument("--ai-provider", choices=("ollama", "compatible"), default="ollama")
+    cli.add_argument("--ai-model", help="model name for --ai-ask")
+    cli.add_argument("--ai-url", help="provider base URL; cloud URLs require HTTPS")
     cli.add_argument("--sensitive-types", default="all")
     cli.add_argument("--sentences", type=int, default=5)
     cli.add_argument("--library", type=Path)
@@ -164,6 +168,8 @@ def _apply_preset(args):
 
 
 def run(args):
+    if args.ai_ask is not None and (args.screen or args.clipboard or args.auto or args.manifest):
+        raise ValueError("--ai-ask requires file, folder, URL, or stdin input without a manifest")
     if args.edit:
         from .editor.window import main as editor_main
 
@@ -288,6 +294,21 @@ def run(args):
         result = list(zip(names, extracted))
         if not args.inspect and not args.quality and not args.min_quality and not any(text.strip() for _, text in result):
             raise ValueError("no readable text found")
+        if args.ai_ask is not None:
+            if not args.ai_model:
+                raise ValueError("--ai-ask requires --ai-model")
+            if args.quality or args.min_quality or args.chunks or args.inspect:
+                raise ValueError("--ai-ask cannot be combined with quality, chunks, or inspect")
+            if args.format not in {"text", "json"}:
+                raise ValueError("--ai-ask supports text or json format")
+            if args.ai_provider == "compatible" and not args.ai_url:
+                raise ValueError("--ai-url is required for a cloud provider")
+            from . import ai
+            answer = ai.ask(result, args.ai_ask, provider=args.ai_provider, model=args.ai_model,
+                            url=args.ai_url or "http://127.0.0.1:11434", api_key=os.environ.get("CLIP_AI_KEY"))
+            output = reports.json_output(answer) if args.format == "json" else ai.render(answer)
+            _deliver(args, output, inputs)
+            return 0
         if args.sensitive or args.redact:
             result = reports.sensitive(result, args.sensitive_types, args.redact)
         elif args.summarize or args.ask is not None:

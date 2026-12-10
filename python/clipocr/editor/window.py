@@ -14,6 +14,7 @@ from ..reports import sensitive, write_output
 from ..documents import SUPPORTED, extract
 from ..library import input_files, index_files, search
 from . import batch, export, tables
+from .. import ai
 from .session import Session
 
 PAPER = "#f7f8f5"
@@ -158,6 +159,7 @@ class Editor:
         ttk.Button(editor_head, text="A−", width=3, command=lambda: self.zoom_text(-1)).pack(side="right")
         ttk.Button(editor_head, text="A+", width=3, command=lambda: self.zoom_text(1)).pack(side="right", padx=(0, 4))
         ttk.Button(editor_head, text="Find", command=self.find).pack(side="right")
+        ttk.Button(editor_head, text="Ask AI", command=self.ask_ai).pack(side="right", padx=(0, 6))
         ttk.Button(editor_head, text="Mask text", command=self.mask_preview).pack(side="right", padx=(0, 6))
         ttk.Button(editor_head, text="Table", command=self.table_preview).pack(side="right", padx=(0, 6))
         ttk.Button(editor_head, text="Replace", command=self.replace_all).pack(side="right", padx=(0, 6))
@@ -620,6 +622,30 @@ class Editor:
         self.text_size = min(28, max(9, self.text_size + change)) if change else 12
         self.editor.configure(font=(self.family, self.text_size))
         return "break"
+
+    def ask_ai(self):
+        if not self.active or self.busy or not self.session:
+            return
+        question = simpledialog.askstring("Ask current text", "Question about the selected text block", parent=self.root)
+        if not question:
+            return
+        model = simpledialog.askstring("Local model", "Ollama model name (must be installed locally)", parent=self.root)
+        if not model:
+            return
+        text = self.editor.get("1.0", "end-1c")
+        section = self.session.sections[self.section]
+        source = f"{self.session.path.name} · {section.title} · {section.blocks[self.block].title}"
+        def completed(result):
+            dialog = tk.Toplevel(self.root)
+            dialog.title("AI answer and source excerpts")
+            dialog.geometry("760x500")
+            self.label(dialog, "AI answers can be wrong. Verify against the excerpts below.", 10).pack(anchor="w", padx=12, pady=10)
+            output = tk.Text(dialog, wrap="word")
+            output.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+            output.insert("1.0", ai.render(result))
+            output.configure(state="disabled")
+        self.run_job(lambda: ai.ask([(source, text)], question, provider="ollama", model=model,
+                                    url="http://127.0.0.1:11434"), completed, "Asking local model…")
 
     def mask_preview(self):
         if not self.active or self.busy:
