@@ -1,6 +1,6 @@
 # Clip
 
-Extract text from documents and scanned pages on Windows, macOS, and Linux. Clip copies the result to your clipboard by default. You can also print it in the terminal or save it to a file. The release binaries include the OCR engine and models, so recognition works offline.
+Clip is a command-line tool for extracting text, reading scans with offline OCR, and converting files on macOS, Linux, and Windows. Copy text to your clipboard, print it for use in scripts, or save it to a file. Official binaries include the OCR engine and models.
 
 [![Latest release](https://img.shields.io/github/v/release/upendra7470/clip)](https://github.com/upendra7470/clip/releases/latest)
 [![Build and test](https://github.com/upendra7470/clip/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/upendra7470/clip/actions/workflows/ci.yml)
@@ -8,7 +8,7 @@ Extract text from documents and scanned pages on Windows, macOS, and Linux. Clip
 
 ## Install
 
-The installers download the latest published release and verify its SHA-256 checksum. Choose the command for your platform.
+The installers download the latest published release and verify its SHA-256 checksum. Source features become available through the binary updater after a release is published.
 
 **macOS or Linux** · Intel/AMD x64 and ARM64
 
@@ -20,8 +20,6 @@ Run `clip --version` to verify the installation. If your shell cannot find the c
 
 **Windows** · x64 · Command Prompt or PowerShell
 
-Paste this into either Windows shell.
-
 ```bat
 powershell.exe -NoProfile -NonInteractive -Command "(Invoke-WebRequest -UseBasicParsing -ErrorAction Stop 'https://raw.githubusercontent.com/upendra7470/clip/main/install.ps1').Content | Invoke-Expression"
 ```
@@ -31,6 +29,19 @@ The installer prints the installed version. Open a new terminal window and run `
 Run `clip update` on macOS or Linux, or `clip-ocr update` on Windows. Add `--enable` to opt into background updates.
 
 For manual downloads, a custom install directory, or removal instructions, see the [installation guide](INSTALLATION.md).
+
+## File conversion
+
+Install the conversion engine in an active Python 3.11–3.13 environment. This command installs the current source from `main` and works with an existing Clip installation.
+
+```sh
+python -m pip install --upgrade "https://github.com/upendra7470/clip/archive/refs/heads/main.zip"
+python -m clipocr --convert jntuh.pdf to jntuh.docx
+```
+
+With a Clip binary that supports conversion, run `clip --convert jntuh.pdf to jntuh.docx` on macOS or Linux, or `clip-ocr --convert jntuh.pdf to jntuh.docx` on Windows. The output extension selects the format. Clip saves the result at the path you specify and refuses to overwrite an existing file.
+
+Run `python -m clipocr --conversions` to list formats. PDF-to-Word conversion produces editable text with reflowed layout. See the [conversion guide](docs/CONVERSION.md) for supported formats, examples, and setup troubleshooting.
 
 ## Desktop editor
 

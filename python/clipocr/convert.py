@@ -1,0 +1,274 @@
+"""Explicit format conversion with staged outputs and no silent overwrites."""
+import csv
+import html
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import re
+import textwrap
+import tempfile
+from xml.etree import ElementTree as ET
+
+from . import documents
+from .reports import spreadsheet_cell
+
+TEXT_TARGETS = {'.txt', '.md', '.markdown', '.html', '.htm', '.json', '.jsonl', '.yaml', '.yml', '.xml', '.csv', '.tsv'}
+TARGETS = TEXT_TARGETS | documents.IMAGES | {'.pdf', '.docx', '.xlsx', '.pptx'}
+INPUTS = documents.SUPPORTED | {'.tsv'}
+MAX_PAGES = 150
+MAX_TEXT = 12 << 20
+MAX_OUTPUT = 256 << 20
+
+
+def formats():
+    return ('Inputs: ' + ', '.join(sorted(INPUTS)) + '\nOutputs: ' + ', '.join(sorted(TARGETS)) +
+            '\nDocument outputs reflow extracted content; layout is not guaranteed.\n'
+            'PDF/image pages become numbered image files. Image-to-PDF keeps the visible image.\n'
+            'CSV/XLSX preserve cell rows; workbook-to-CSV/TSV exports one file per sheet.\n'
+            'JSON/YAML interchange preserves structured values. Existing files are never overwritten.')
+
+
+def _structured(source):
+    if source.suffix.lower() == '.json':
+        with source.open(encoding='utf-8-sig') as stream: return json.load(stream)
+    import yaml
+    with source.open(encoding='utf-8-sig') as stream: return yaml.safe_load(stream)
+
+
+def _sheets(source):
+    if source.suffix.lower() in {'.csv', '.tsv'}:
+        with source.open(encoding='utf-8-sig', newline='') as stream:
+            rows, count = [], 0
+            for row in csv.reader(stream, delimiter='\t' if source.suffix.lower() == '.tsv' else ','):
+                count += len(row)
+                if count > 250000: raise ValueError('Table exceeds 250,000 cells.')
+                rows.append(row)
+        return [(source.stem, rows)]
+    from openpyxl import load_workbook
+    book = load_workbook(source, read_only=True, data_only=False, keep_links=False)
+    try:
+        result = []
+        count = 0
+        for sheet in book:
+            rows = []
+            for row in sheet.iter_rows(values_only=True):
+                count += len(row)
+                if count > 250000: raise ValueError('Workbook exceeds 250,000 cells.')
+                rows.append(list(row))
+            result.append((sheet.title, rows))
+        return result
+    finally:
+        book.close()
+
+
+def _units(source):
+    if source.suffix.lower() in documents.IMAGES:
+        from .scan import recognize
+        units = [recognize(_rgb(image)) for image, _ in _frames(source)]
+    elif source.suffix.lower() in {'.csv', '.tsv', '.xlsx'}:
+        units = ['\n'.join('\t'.join('' if value is None else str(value) for value in row) for row in rows)
+                 for _, rows in _sheets(source)]
+    else:
+        units = documents.extract(source)
+    if sum(len(unit) for unit in units) > MAX_TEXT:
+        raise ValueError('Extracted text exceeds the 12 MiB conversion limit.')
+    return units
+
+
+def _text_pdf(units, target):
+    from importlib.resources import files
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.pdfgen.canvas import Canvas
+    from reportlab.lib.utils import simpleSplit
+    font = TTFont('ClipConvert', str(files('reportlab').joinpath('fonts','Vera.ttf')))
+    pdfmetrics.registerFont(font)
+    for unit in units:
+        if any(ord(c) not in font.face.charWidths for c in unit if not c.isspace()):
+            raise ValueError('PDF font cannot represent some characters. Convert to DOCX/TXT instead.')
+    canvas = Canvas(str(target), pagesize=(595,842), pageCompression=1)
+    y, pages = 800, 1
+    canvas.setFont(font.fontName, 10)
+    for unit in units:
+        for line in unit.splitlines() + ['']:
+            for wrapped in [part for chunk in textwrap.wrap(line.expandtabs(4), width=80, replace_whitespace=False) or [''] for part in simpleSplit(chunk,font.fontName,10,510) or ['']]:
+                if y < 42:
+                    pages += 1
+                    if pages > MAX_PAGES: raise ValueError('Conversion exceeds 150 PDF pages.')
+                    canvas.showPage(); canvas.setFont(font.fontName,10); y=800
+                canvas.drawString(42,y,wrapped); y-=14
+    canvas.save()
+
+
+def _frames(source):
+    from PIL import Image, ImageOps
+    from .scan import check_image
+    if source.suffix.lower() == '.pdf':
+        from pypdfium2 import PdfDocument
+        with documents.PDFIUM_LOCK, PdfDocument(str(source)) as pdf:
+            if not 1 <= len(pdf) <= MAX_PAGES: raise ValueError('Conversion supports 1–150 pages.')
+            for index in range(len(pdf)):
+                page=pdf[index]
+                try:
+                    width,height=page.get_size()
+                    if min(width,height)<=0: raise ValueError('Invalid page dimensions.')
+                    bitmap=page.render(scale=min(2,2400/max(width,height)))
+                    try: yield bitmap.to_pil().convert('RGB'), (width,height)
+                    finally: bitmap.close()
+                finally: page.close()
+    else:
+        with Image.open(source) as image:
+            count=getattr(image,'n_frames',1)
+            if count > MAX_PAGES: raise ValueError('Conversion supports up to 150 image frames.')
+            for index in range(count):
+                image.seek(index); check_image(image)
+                frame=ImageOps.exif_transpose(image).copy()
+                yield frame, frame.size
+
+
+def _rgb(image):
+    from PIL import Image
+    rgba=image.convert('RGBA'); result=Image.new('RGB',rgba.size,'white')
+    result.paste(rgba,mask=rgba.getchannel('A')); return result
+
+
+def _image_pdf(source,target):
+    from reportlab.pdfgen.canvas import Canvas
+    from reportlab.lib.utils import ImageReader
+    canvas=Canvas(str(target),pageCompression=1)
+    for image,(width,height) in _frames(source):
+        canvas.setPageSize((width,height))
+        canvas.drawImage(ImageReader(_rgb(image)),0,0,width=width,height=height)
+        canvas.showPage()
+    canvas.save()
+
+
+def _write_content(source,target,units):
+    ext=target.suffix.lower()
+    payload={'source':source.name,'sections':units}
+    if ext in {'.json','.yaml','.yml'} and source.suffix.lower() in {'.json','.yaml','.yml'}:
+        payload=_structured(source)
+    if ext in {'.txt','.md','.markdown'}:
+        target.write_text('\n\n'.join(units),encoding='utf-8')
+    elif ext in {'.html','.htm'}:
+        target.write_text('<!doctype html><meta charset="utf-8"><title>'+html.escape(source.name)+'</title>\n'+
+                          '\n'.join('<pre>'+html.escape(unit)+'</pre>' for unit in units),encoding='utf-8')
+    elif ext=='.json': target.write_text(json.dumps(payload,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+    elif ext=='.jsonl': target.write_text(''.join(json.dumps({'unit':i,'text':unit},ensure_ascii=False)+'\n' for i,unit in enumerate(units,1)),encoding='utf-8')
+    elif ext in {'.yaml','.yml'}:
+        import yaml
+        target.write_text(yaml.safe_dump(payload,allow_unicode=True,sort_keys=False),encoding='utf-8')
+    elif ext=='.xml':
+        if any(ord(char) < 32 and char not in '\t\n\r' for unit in units for char in unit):
+            raise ValueError('Input contains control characters that XML cannot represent.')
+        root=ET.Element('document',source=source.name)
+        for i,unit in enumerate(units,1): ET.SubElement(root,'section',number=str(i)).text=unit
+        ET.ElementTree(root).write(target,encoding='utf-8',xml_declaration=True)
+    elif ext in {'.csv','.tsv'}:
+        rows=[line.split('\t') for unit in units for line in unit.splitlines()]
+        _write_csv(rows,target)
+    elif ext=='.docx':
+        from docx import Document
+        document=Document()
+        for index,unit in enumerate(units):
+            if index and source.suffix.lower()=='.pdf': document.add_page_break()
+            for line in unit.split('\n'): document.add_paragraph(line)
+        document.save(target)
+    elif ext=='.xlsx':
+        from openpyxl import Workbook
+        book=Workbook(); book.remove(book.active)
+        sheets=_sheets(source) if source.suffix.lower() in {'.csv','.tsv','.xlsx'} else [('Content',[line.split('\t') for unit in units for line in unit.splitlines()])]
+        for title,rows in sheets:
+            sheet=book.create_sheet(re.sub(r'[\\*?:/\[\]]', '_', title)[:31] or 'Sheet')
+            for row in rows:
+                if len(row)>16384: raise ValueError('Too many spreadsheet columns.')
+                if any(isinstance(value, str) and len(value) > 32767 for value in row):
+                    raise ValueError('A cell exceeds Excel’s 32,767-character limit.')
+                sheet.append(row)
+                for cell in sheet[sheet.max_row]:
+                    if isinstance(cell.value,str): cell.data_type='s'
+        book.save(target); book.close()
+    elif ext=='.pptx':
+        from pptx import Presentation
+        presentation=Presentation()
+        text='\n\n'.join(units)
+        chunks=[text[i:i+1200] for i in range(0,len(text),1200)] or ['']
+        if len(chunks)>MAX_PAGES: raise ValueError('Conversion exceeds 150 slides.')
+        for index,chunk in enumerate(chunks,1):
+            slide=presentation.slides.add_slide(presentation.slide_layouts[1])
+            slide.shapes.title.text=f'{source.stem} — {index}'
+            slide.placeholders[1].text=chunk
+        presentation.save(target)
+    elif ext=='.pdf': _text_pdf(units,target)
+    else: raise ValueError('Unsupported output format.')
+
+
+def _write_csv(rows,target):
+    with target.open('w',encoding='utf-8',newline='') as stream:
+        writer=csv.writer(stream,delimiter='\t' if target.suffix.lower()=='.tsv' else ',')
+        writer.writerows([[spreadsheet_cell('' if value is None else value) for value in row] for row in rows])
+
+
+def convert(source,destination):
+    source=Path(source).expanduser().resolve()
+    target=Path(destination).expanduser().absolute()
+    documents.validate_file(source)
+    if source.suffix.lower() not in INPUTS or target.suffix.lower() not in TARGETS:
+        raise ValueError('Unsupported conversion. Run --conversions to list supported formats.')
+    if target.resolve()==source: raise ValueError('Choose a destination different from the source.')
+    if not target.parent.is_dir(): raise ValueError('The destination folder does not exist.')
+    if target.exists() or target.is_symlink(): raise ValueError(f'Output already exists: {target}')
+    before=(source.stat().st_size,source.stat().st_mtime_ns)
+    outputs=[]
+    with tempfile.TemporaryDirectory(prefix='.clip-convert-',dir=target.parent) as folder:
+        stage=Path(folder); staged=stage/target.name
+        ext=target.suffix.lower()
+        if source.suffix.lower()==ext:
+            shutil.copyfile(source,staged)
+            outputs=[staged]
+        elif ext in documents.IMAGES:
+            raster_source=source
+            if source.suffix.lower() not in documents.IMAGES|{'.pdf'}:
+                raster_source=stage/'intermediate.pdf'; _text_pdf(_units(source),raster_source)
+            for i,(image,_) in enumerate(_frames(raster_source),1):
+                name=stage/f'{target.stem}-{i:03d}{ext}'
+                if ext in {'.jpg','.jpeg','.bmp'}: image=_rgb(image)
+                image.save(name)
+                outputs.append(name)
+                if sum(p.stat().st_size for p in outputs)>MAX_OUTPUT: raise ValueError('Output exceeds 256 MiB.')
+            if len(outputs)==1:
+                outputs[0].rename(staged); outputs=[staged]
+        elif source.suffix.lower() in documents.IMAGES and ext=='.pdf':
+            _image_pdf(source,staged); outputs=[staged]
+        elif source.suffix.lower() in {'.csv','.tsv','.xlsx'} and ext in {'.csv','.tsv'}:
+            sheets=_sheets(source)
+            for i,(_,rows) in enumerate(sheets,1):
+                path=staged if len(sheets)==1 else stage/f'{target.stem}-{i:03d}{ext}'
+                _write_csv(rows,path); outputs.append(path)
+        else:
+            _write_content(source,staged,_units(source)); outputs=[staged]
+        if not outputs: raise ValueError('Conversion produced no output.')
+        if sum(p.stat().st_size for p in outputs)>MAX_OUTPUT: raise ValueError('Output exceeds 256 MiB.')
+        if (source.stat().st_size,source.stat().st_mtime_ns)!=before: raise ValueError('Source changed during conversion.')
+        final=[target.parent/path.name for path in outputs]
+        if any(path.exists() or path.is_symlink() for path in final): raise ValueError('One or more output files already exist.')
+        created=[]
+        try:
+            for staged,path in zip(outputs,final):
+                # Same-filesystem hard link publishes completed bytes without overwriting.
+                os.link(staged,path)
+                created.append(path)
+        except BaseException:
+            for path in created: path.unlink(missing_ok=True)
+            raise
+    return final
+
+
+def main(args):
+    if len(args)!=3 or args[1]!='to':
+        raise ValueError('Usage: --convert INPUT to OUTPUT (quote filenames containing spaces)')
+    result=convert(args[0],args[2])
+    for path in result: print(f'Saved: {path}')
+    return 0
