@@ -1,6 +1,7 @@
 """Desktop window for opening, editing, and saving local documents."""
 
 from concurrent.futures import ThreadPoolExecutor
+import csv
 import os
 from pathlib import Path
 import sys
@@ -10,8 +11,9 @@ from tkinter import filedialog, font, messagebox, simpledialog, ttk
 from PIL import Image, ImageTk
 
 from ..reports import sensitive, write_output
-from ..documents import SUPPORTED
-from . import export
+from ..documents import SUPPORTED, extract
+from ..library import input_files, index_files, search
+from . import batch, export, tables
 from .session import Session
 
 PAPER = "#f7f8f5"
@@ -38,6 +40,8 @@ class Editor:
         self.last_draft = None
         self.draft_timer = None
         self.preview_timer = None
+        self.find_term = ""
+        self.text_size = 12
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="clip-editor")
         self.family = font.nametofont("TkDefaultFont", root=root).actual("family")
         self.root.title("Clip Editor")
@@ -49,6 +53,11 @@ class Editor:
         self.root.bind(f"<{modifier}-o>", self.pick_file)
         self.root.bind(f"<{modifier}-s>", self.save_primary)
         self.root.bind(f"<{modifier}-f>", self.find)
+        self.root.bind(f"<{modifier}-Shift-h>", self.replace_all)
+        self.root.bind("<F3>", self.find_next)
+        self.root.bind(f"<{modifier}-plus>", lambda event: self.zoom_text(1))
+        self.root.bind(f"<{modifier}-minus>", lambda event: self.zoom_text(-1))
+        self.root.bind(f"<{modifier}-0>", lambda event: self.zoom_text(0))
         style = ttk.Style(root)
         style.theme_use("clam")
         style.configure("TButton", font=(self.family, 10), padding=(10, 7),
@@ -68,6 +77,8 @@ class Editor:
         self.filename.pack(side="left", fill="x", expand=True, anchor="w")
         self.open_button = ttk.Button(top, text="Open file", command=self.pick_file)
         self.open_button.pack(side="right")
+        ttk.Button(top, text="Library", command=self.library_menu).pack(side="right", padx=(0, 8))
+        ttk.Button(top, text="Batch", command=self.batch_files).pack(side="right", padx=(0, 8))
         self.export_button = ttk.Button(top, text="Export", command=self.export_menu)
         self.export_button.pack(side="right", padx=(0, 8))
         self.save_button = ttk.Button(top, text="Save copy", style="Primary.TButton", command=self.save_primary)
@@ -144,8 +155,12 @@ class Editor:
         editor_head.pack(fill="x")
         self.editor_title = self.label(editor_head, "Editable text", 13, bold=True, bg=WHITE)
         self.editor_title.pack(side="left")
+        ttk.Button(editor_head, text="A−", width=3, command=lambda: self.zoom_text(-1)).pack(side="right")
+        ttk.Button(editor_head, text="A+", width=3, command=lambda: self.zoom_text(1)).pack(side="right", padx=(0, 4))
         ttk.Button(editor_head, text="Find", command=self.find).pack(side="right")
         ttk.Button(editor_head, text="Mask text", command=self.mask_preview).pack(side="right", padx=(0, 6))
+        ttk.Button(editor_head, text="Table", command=self.table_preview).pack(side="right", padx=(0, 6))
+        ttk.Button(editor_head, text="Replace", command=self.replace_all).pack(side="right", padx=(0, 6))
         holder = tk.Frame(edit_pane, bg=WHITE, padx=15, pady=8)
         holder.pack(fill="both", expand=True)
         self.editor = tk.Text(holder, undo=True, wrap="word", bg=WHITE, fg=INK, insertbackground=INK,
@@ -229,10 +244,86 @@ class Editor:
 
     def drop_file(self, event):
         paths = self.root.tk.splitlist(event.data)
-        if len(paths) == 1:
+        if len(paths) == 1 and not Path(paths[0]).is_dir():
             self.open_path(paths[0])
         else:
-            self.status_message("Drop one file at a time.")
+            self.start_batch(paths)
+
+    def batch_files(self):
+        if self.busy:
+            return
+        paths = filedialog.askopenfilenames(parent=self.root, title="Select documents")
+        if paths:
+            self.start_batch(paths)
+
+    def start_batch(self, paths):
+        if self.busy:
+            return
+        output = filedialog.askdirectory(parent=self.root, title="Choose batch output folder")
+        if not output:
+            return
+        # Tk widgets are only touched by the main thread; the worker reports via a queue.
+        import queue
+        updates = queue.Queue()
+        def process():
+            return batch.process(paths, output, lambda *args: updates.put(args))
+        def poll():
+            while not updates.empty():
+                number, total, result = updates.get_nowait()
+                self.status_message(f"Processed {number}/{total}: {result[0].name}")
+            if self.busy:
+                self.root.after(100, poll)
+        def done(results):
+            failed = [(path.name, error) for path, _, error in results if error]
+            summary = f"Saved {len(results) - len(failed)} of {len(results)} files to {output}."
+            if failed:
+                summary += "\n\nFailed or already exists:\n" + "\n".join(f"{name}: {error}" for name, error in failed[:10])
+            messagebox.showinfo("Batch extraction", summary, parent=self.root)
+        self.run_job(process, done, "Preparing batch…")
+        self.root.after(100, poll)
+
+    def library_menu(self):
+        if self.busy:
+            return
+        menu = tk.Menu(self.root, tearoff=False)
+        menu.add_command(label="Index folder…", command=self.library_index)
+        menu.add_command(label="Search library…", command=self.library_search)
+        menu.tk_popup(self.open_button.winfo_rootx(), self.open_button.winfo_rooty() + self.open_button.winfo_height())
+
+    def library_index(self):
+        folder = filedialog.askdirectory(parent=self.root, title="Choose folder to index")
+        if not folder:
+            return
+        def run():
+            files = input_files(folder, recursive=True)
+            return index_files(files, lambda path: "\n".join(extract(path)), None)
+        self.run_job(run, lambda count: messagebox.showinfo("Library", f"Updated {count} documents in the local index.", parent=self.root), "Indexing documents…")
+
+    def library_search(self):
+        query = simpledialog.askstring("Search library", "Search for words", parent=self.root)
+        if not query:
+            return
+        self.run_job(lambda: search(query, None, 100), self.library_results, "Searching library…")
+
+    def library_results(self, results):
+        if not results:
+            messagebox.showinfo("Library", "No matching text found.", parent=self.root)
+            return
+        window = tk.Toplevel(self.root)
+        window.title("Library search results")
+        window.geometry("750x420")
+        self.label(window, "Double-click a result to open its source document", 11).pack(anchor="w", padx=12, pady=10)
+        listing = tk.Listbox(window, width=90, height=18)
+        listing.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+        for location, line in results:
+            listing.insert("end", f"{location}  —  {line[:180]}")
+        def open_result(_event):
+            selection = listing.curselection()
+            if selection:
+                source, _, _line = results[selection[0]][0].rpartition(":")
+                window.destroy()
+                self.open_path(source)
+        listing.bind("<Double-Button-1>", open_result)
 
     def open_path(self, path):
         if self.busy or not self.flush_draft():
@@ -499,14 +590,35 @@ class Editor:
         term = simpledialog.askstring("Find in current text", "Search for", parent=self.root)
         if not term:
             return "break"
+        self.find_term = term
+        self._find_from("1.0")
+        return "break"
+
+    def find_next(self, _event=None):
+        if not self.active or self.busy:
+            return "break"
+        if not self.find_term:
+            return self.find()
+        ranges = self.editor.tag_ranges("found")
+        self._find_from(str(ranges[1]) if ranges else "1.0")
+        return "break"
+
+    def _find_from(self, start):
+        term = self.find_term
         self.editor.tag_remove("found", "1.0", "end")
-        match = self.editor.search(term, "1.0", nocase=True, stopindex="end")
+        match = self.editor.search(term, start, nocase=True, stopindex="end")
+        if not match and start != "1.0":
+            match = self.editor.search(term, "1.0", nocase=True, stopindex=start)
         if match:
             self.editor.tag_add("found", match, f"{match}+{len(term)}c")
             self.editor.see(match)
             self.status_message("Match found")
         else:
             self.status_message("No match in this text")
+
+    def zoom_text(self, change):
+        self.text_size = min(28, max(9, self.text_size + change)) if change else 12
+        self.editor.configure(font=(self.family, self.text_size))
         return "break"
 
     def mask_preview(self):
@@ -538,6 +650,62 @@ class Editor:
                 return
             messagebox.showinfo("Masked text", "Text file saved. Review it before sharing.", parent=dialog)
         ttk.Button(dialog, text="Save masked text", command=save).pack(anchor="e", padx=12, pady=12)
+    def replace_all(self, _event=None):
+        """Replace literal, case-sensitive matches in the currently selected block."""
+        if not self.active or self.busy:
+            return "break"
+        term = simpledialog.askstring("Replace in current text", "Find (case-sensitive)", parent=self.root)
+        if not term:
+            return "break"
+        replacement = simpledialog.askstring("Replace in current text", "Replace with (leave empty to delete)",
+                                             parent=self.root)
+        if replacement is None:
+            return "break"
+        original = self.editor.get("1.0", "end-1c")
+        count = original.count(term)
+        if not count:
+            self.status_message("No match in this text")
+            return "break"
+        if replacement == term:
+            self.status_message("Replacement is unchanged")
+            return "break"
+        self.editor.edit_separator()
+        self.editor.delete("1.0", "end")
+        self.editor.insert("1.0", original.replace(term, replacement))
+        self.editor.edit_separator()
+        self.editor.tag_remove("found", "1.0", "end")
+        self.queue_draft()
+        self.status_message(f"Replaced {count} {'match' if count == 1 else 'matches'} in current text")
+        return "break"
+
+    def table_preview(self):
+        if not self.active or self.busy:
+            return
+        rows = tables.detect(self.editor.get("1.0", "end-1c"))
+        if not rows:
+            messagebox.showinfo("Table preview", "No table was detected in the current text block.", parent=self.root)
+            return
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Review extracted table")
+        dialog.geometry("760x500")
+        self.label(dialog, "Review and edit the CSV below before exporting.", 11).pack(anchor="w", padx=12, pady=10)
+        text = tk.Text(dialog, wrap="none", undo=True)
+        text.pack(fill="both", expand=True, padx=12)
+        text.insert("1.0", tables.to_csv(rows))
+        def save():
+            try:
+                edited = tables.parse_csv(text.get("1.0", "end-1c"))
+                target = filedialog.asksaveasfilename(parent=dialog, defaultextension=".csv",
+                    filetypes=[("CSV", "*.csv"), ("Excel workbook", "*.xlsx"), ("JSON", "*.json")])
+                if not target:
+                    return
+                self.session.checked_destination(target)
+                tables.save(edited, target)
+            except (ValueError, OSError, csv.Error) as error:
+                messagebox.showerror("Table export", str(error), parent=dialog)
+                return
+            messagebox.showinfo("Table export", "Table saved.", parent=dialog)
+        ttk.Button(dialog, text="Export table", command=save).pack(anchor="e", padx=12, pady=12)
 
     def save_primary(self, _event=None):
         if not self.busy and self.session:
