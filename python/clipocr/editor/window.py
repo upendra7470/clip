@@ -1,6 +1,7 @@
 """Desktop window for opening, editing, and saving local documents."""
 
 from concurrent.futures import ThreadPoolExecutor
+import csv
 import os
 from pathlib import Path
 import sys
@@ -10,7 +11,7 @@ from tkinter import filedialog, font, messagebox, simpledialog, ttk
 from PIL import Image, ImageTk
 
 from ..documents import SUPPORTED
-from . import export
+from . import export, tables
 from .session import Session
 
 PAPER = "#f7f8f5"
@@ -144,6 +145,7 @@ class Editor:
         self.editor_title = self.label(editor_head, "Editable text", 13, bold=True, bg=WHITE)
         self.editor_title.pack(side="left")
         ttk.Button(editor_head, text="Find", command=self.find).pack(side="right")
+        ttk.Button(editor_head, text="Table", command=self.table_preview).pack(side="right", padx=(0, 6))
         holder = tk.Frame(edit_pane, bg=WHITE, padx=15, pady=8)
         holder.pack(fill="both", expand=True)
         self.editor = tk.Text(holder, undo=True, wrap="word", bg=WHITE, fg=INK, insertbackground=INK,
@@ -506,6 +508,35 @@ class Editor:
         else:
             self.status_message("No match in this text")
         return "break"
+
+    def table_preview(self):
+        if not self.active or self.busy:
+            return
+        rows = tables.detect(self.editor.get("1.0", "end-1c"))
+        if not rows:
+            messagebox.showinfo("Table preview", "No table was detected in the current text block.", parent=self.root)
+            return
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Review extracted table")
+        dialog.geometry("760x500")
+        self.label(dialog, "Review and edit the CSV below before exporting.", 11).pack(anchor="w", padx=12, pady=10)
+        text = tk.Text(dialog, wrap="none", undo=True)
+        text.pack(fill="both", expand=True, padx=12)
+        text.insert("1.0", tables.to_csv(rows))
+        def save():
+            try:
+                edited = tables.parse_csv(text.get("1.0", "end-1c"))
+                target = filedialog.asksaveasfilename(parent=dialog, defaultextension=".csv",
+                    filetypes=[("CSV", "*.csv"), ("Excel workbook", "*.xlsx"), ("JSON", "*.json")])
+                if not target:
+                    return
+                self.session.checked_destination(target)
+                tables.save(edited, target)
+            except (ValueError, OSError, csv.Error) as error:
+                messagebox.showerror("Table export", str(error), parent=dialog)
+                return
+            messagebox.showinfo("Table export", "Table saved.", parent=dialog)
+        ttk.Button(dialog, text="Export table", command=save).pack(anchor="e", padx=12, pady=12)
 
     def save_primary(self, _event=None):
         if not self.busy and self.session:

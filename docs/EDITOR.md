@@ -27,3 +27,7 @@ If you installed [Clip with Python](PYTHON.md), the same desktop app is availabl
 A searchable PDF export renders every selected page as an image and adds an invisible layer with your corrected text. The searchable text positions are approximate. The visible content stays visible, including any text you remove from the searchable layer. PDF forms, annotations as interactive objects, links, and underlying vectors are outside this export format.
 
 Office editing is limited to the supported text and cell operations. Layout editing, spreadsheet formula recalculation, and fidelity for advanced Office features are outside this version. Save an edited copy and review it in your Office app before using it as your primary document.
+
+## Review an extracted table
+
+Select a text block and choose **Table**. Clip detects a table using text separators and opens an editable CSV preview. Check the cells, then export to CSV, Excel, or JSON. Detection is heuristic and may miss or combine rows. CSV and Excel exports prefix formula-like cells with an apostrophe to reduce spreadsheet formula execution; JSON preserves the entered text.
