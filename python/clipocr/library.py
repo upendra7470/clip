@@ -1,5 +1,6 @@
 """Private local search, saved presets, and repeatable folder processing."""
 
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -56,7 +57,7 @@ def _db(path):
 
 def index_files(paths, extract, library):
     changed = 0
-    with _db(library) as db:
+    with closing(_db(library)) as db, db:
         for path in paths:
             source = str(path.resolve())
             info = path.stat()
@@ -76,7 +77,7 @@ def search(query, library, limit):
     if not terms:
         raise ValueError("search requires words")
     matches = []
-    with _db(library) as db:
+    with closing(_db(library)) as db, db:
         for source, text in db.execute("SELECT source, content FROM documents ORDER BY source"):
             for number, line in enumerate(text.splitlines(), 1):
                 score = len(terms.intersection(re.findall(r"\w+", line.casefold())))

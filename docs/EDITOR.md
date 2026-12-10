@@ -32,6 +32,10 @@ A searchable PDF export renders every selected page as an image and adds an invi
 
 Office editing is limited to the supported text and cell operations. Layout editing, spreadsheet formula recalculation, and fidelity for advanced Office features are outside this version. Save an edited copy and review it in your Office app before using it as your primary document.
 
+## Local document library
+
+Choose **Library → Index folder** to index supported files recursively on your computer. Choose **Library → Search library** to find matching text and double-click a result to open its source document. The index stores extracted text locally and can contain sensitive information. Indexing a folder again updates changed files; deleting a source file does not automatically remove its index entry. Search currently returns up to 100 matching lines.
+
 ## Batch extraction
 
 Select **Batch** and choose multiple documents, or drop multiple files on the welcome screen. Choose an existing output folder. Clip extracts each document to a separate UTF-8 text file, displays progress, and reports failures without stopping the other files. Files with an existing output name are skipped. Extraction runs locally; this workflow does not edit the source files.
