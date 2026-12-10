@@ -15,6 +15,8 @@ If you installed [Clip with Python](PYTHON.md), the same desktop app is availabl
 3. Make your changes. Clip keeps a local draft associated with that version of the source file. If you reopen the file, Clip offers to restore the draft.
 4. Use **Save copy** to save an edited native-format file, or **Export** to choose an export format.
 
+Use **Find** to locate text in the selected block. **Replace** changes all case-sensitive, literal matches in that block; leave the replacement empty to delete them. Use Undo to reverse a replacement. On Windows and Linux, Ctrl+Shift+H opens Replace; on macOS, use Command+Shift+H.
+
 | File | Editing and output |
 |---|---|
 | PDF and images | Correct text page by page. Reorder or exclude PDF pages. Save a searchable PDF, or export editable Word or plain text. |
