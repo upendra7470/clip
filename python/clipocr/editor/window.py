@@ -37,6 +37,8 @@ class Editor:
         self.last_draft = None
         self.draft_timer = None
         self.preview_timer = None
+        self.find_term = ""
+        self.text_size = 12
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="clip-editor")
         self.family = font.nametofont("TkDefaultFont", root=root).actual("family")
         self.root.title("Clip Editor")
@@ -49,6 +51,10 @@ class Editor:
         self.root.bind(f"<{modifier}-s>", self.save_primary)
         self.root.bind(f"<{modifier}-f>", self.find)
         self.root.bind(f"<{modifier}-Shift-h>", self.replace_all)
+        self.root.bind("<F3>", self.find_next)
+        self.root.bind(f"<{modifier}-plus>", lambda event: self.zoom_text(1))
+        self.root.bind(f"<{modifier}-minus>", lambda event: self.zoom_text(-1))
+        self.root.bind(f"<{modifier}-0>", lambda event: self.zoom_text(0))
         style = ttk.Style(root)
         style.theme_use("clam")
         style.configure("TButton", font=(self.family, 10), padding=(10, 7),
@@ -144,6 +150,8 @@ class Editor:
         editor_head.pack(fill="x")
         self.editor_title = self.label(editor_head, "Editable text", 13, bold=True, bg=WHITE)
         self.editor_title.pack(side="left")
+        ttk.Button(editor_head, text="A−", width=3, command=lambda: self.zoom_text(-1)).pack(side="right")
+        ttk.Button(editor_head, text="A+", width=3, command=lambda: self.zoom_text(1)).pack(side="right", padx=(0, 4))
         ttk.Button(editor_head, text="Find", command=self.find).pack(side="right")
         ttk.Button(editor_head, text="Replace", command=self.replace_all).pack(side="right", padx=(0, 6))
         holder = tk.Frame(edit_pane, bg=WHITE, padx=15, pady=8)
@@ -499,14 +507,35 @@ class Editor:
         term = simpledialog.askstring("Find in current text", "Search for", parent=self.root)
         if not term:
             return "break"
+        self.find_term = term
+        self._find_from("1.0")
+        return "break"
+
+    def find_next(self, _event=None):
+        if not self.active or self.busy:
+            return "break"
+        if not self.find_term:
+            return self.find()
+        ranges = self.editor.tag_ranges("found")
+        self._find_from(str(ranges[1]) if ranges else "1.0")
+        return "break"
+
+    def _find_from(self, start):
+        term = self.find_term
         self.editor.tag_remove("found", "1.0", "end")
-        match = self.editor.search(term, "1.0", nocase=True, stopindex="end")
+        match = self.editor.search(term, start, nocase=True, stopindex="end")
+        if not match and start != "1.0":
+            match = self.editor.search(term, "1.0", nocase=True, stopindex=start)
         if match:
             self.editor.tag_add("found", match, f"{match}+{len(term)}c")
             self.editor.see(match)
             self.status_message("Match found")
         else:
             self.status_message("No match in this text")
+
+    def zoom_text(self, change):
+        self.text_size = min(28, max(9, self.text_size + change)) if change else 12
+        self.editor.configure(font=(self.family, self.text_size))
         return "break"
 
     def replace_all(self, _event=None):
