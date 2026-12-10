@@ -41,6 +41,7 @@ Use `clip-python --help` for the options. The preview includes text and scan ext
 OCR uses RapidOCR with bundled Latin models after installation. ONNX Runtime and PDFium provide native components through Python wheels. Clipboard operations require an available OS clipboard backend, and screen selection and review require Tk and a graphical session.
 
 The preview has its own manifests, presets, index, and review session files. The Go release still provides signed automatic updates, verified model packs, rich clipboard, portable release binaries, and the browser-based review workflow. Legacy PowerPoint extraction and scanned PDF layout can differ between editions.
-# OCR retry selection
+
+## OCR retry selection
 
 When Python OCR retries an image, it compares confidence and recognized text coverage. A retry that contains less than half as many recognized characters as the initial result is excluded, to reduce the risk of losing most of the text. If the initial result is empty, retries remain eligible. This is a heuristic, so review OCR results before relying on them.
