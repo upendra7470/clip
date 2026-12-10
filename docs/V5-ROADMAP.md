@@ -11,3 +11,7 @@ Release gate: test a real local model, inspect representative scans and the UI o
 ## v5.1 — document chat
 
 Ask AI now scans all retained pages/sections, including current corrections. The conversation remembers the last four turns in memory; Clear conversation forgets them. Source links navigate to the original page or text block. PDF sources include original page numbers. The model still receives up to eight retrieved excerpts, not the complete document; references are navigable locations, not proof of answer correctness. Removed pages are excluded.
+
+## v5.2 — provider settings and streaming
+
+Chat has saved non-secret provider settings, a connection test that sends only sample text, streamed responses, and Cancel request. Cloud document requests require a confirmation showing the destination. Set cloud credentials with CLIP_AI_KEY before launch; keys are not saved. Cancellation stops consuming the stream at its next read; an idle socket times out after 30 seconds. A provider may continue generating or charging after cancellation. Failed/partial answers are not added to conversation history.
