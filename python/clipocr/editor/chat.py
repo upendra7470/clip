@@ -7,11 +7,13 @@ from tkinter import ttk, messagebox
 from .. import ai, ai_settings
 
 
-def snapshot(session):
+def snapshot(session, cancel=None):
     """Include retained pages and current corrections; leave removed pages out."""
     session.assert_original(content=True)
     result = []
     for index in session.order:
+        if cancel is not None and cancel.is_set():
+            raise ValueError("AI request cancelled.")
         if session.scan and index not in session.scan_cache:
             session.scan_page(index)
         for block, value in enumerate(session.sections[index].blocks):
@@ -92,7 +94,7 @@ class ChatWindow:
         self.question.set('')
         self.append('AI: ')
         def work():
-            return ai.ask(snapshot(self.session), question, provider=self.settings['provider'], model=model,
+            return ai.ask(snapshot(self.session, self.cancel), question, provider=self.settings['provider'], model=model,
                           url=self.settings['url'], history=self.history, api_key=os.environ.get('CLIP_AI_KEY'),
                           on_token=self.tokens.put, cancel=self.cancel)
         def drain():
@@ -177,8 +179,7 @@ class ChatWindow:
         self.editor.show_section(source['section'])
         if not self.session.scan:
             self.editor.show_block(source['block'])
-        self.window.grab_release()
-        self.editor.root.lift()
+        self.window.lift()
 
     def close(self):
         if not self.editor.busy:
