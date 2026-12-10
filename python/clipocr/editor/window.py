@@ -10,6 +10,7 @@ from tkinter import filedialog, font, messagebox, simpledialog, ttk
 
 from PIL import Image, ImageTk
 
+from ..reports import sensitive, write_output
 from ..documents import SUPPORTED, extract
 from ..library import input_files, index_files, search
 from . import batch, export, tables
@@ -157,6 +158,7 @@ class Editor:
         ttk.Button(editor_head, text="A−", width=3, command=lambda: self.zoom_text(-1)).pack(side="right")
         ttk.Button(editor_head, text="A+", width=3, command=lambda: self.zoom_text(1)).pack(side="right", padx=(0, 4))
         ttk.Button(editor_head, text="Find", command=self.find).pack(side="right")
+        ttk.Button(editor_head, text="Mask text", command=self.mask_preview).pack(side="right", padx=(0, 6))
         ttk.Button(editor_head, text="Table", command=self.table_preview).pack(side="right", padx=(0, 6))
         ttk.Button(editor_head, text="Replace", command=self.replace_all).pack(side="right", padx=(0, 6))
         holder = tk.Frame(edit_pane, bg=WHITE, padx=15, pady=8)
@@ -619,6 +621,35 @@ class Editor:
         self.editor.configure(font=(self.family, self.text_size))
         return "break"
 
+    def mask_preview(self):
+        if not self.active or self.busy:
+            return
+        original = self.editor.get("1.0", "end-1c")
+        masked = sensitive([("current text", original)], "all", redact=True)[0][1]
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Review masked text")
+        dialog.geometry("760x500")
+        note = ("Review before sharing: detection can miss sensitive values. "
+                "This creates a text file only; it does not remove content from the original document or scan.")
+        tk.Label(dialog, text=note, wraplength=700, justify="left").pack(anchor="w", padx=12, pady=10)
+        text = tk.Text(dialog, wrap="word", undo=True)
+        text.pack(fill="both", expand=True, padx=12)
+        text.insert("1.0", masked)
+        def save():
+            target = filedialog.asksaveasfilename(parent=dialog, title="Save masked text", defaultextension=".txt",
+                                                  filetypes=[("Text", "*.txt")])
+            if not target:
+                return
+            try:
+                if Path(target).suffix.lower() != ".txt":
+                    raise ValueError("Choose a .txt file.")
+                self.session.checked_destination(target)
+                write_output(target, text.get("1.0", "end-1c"))
+            except (ValueError, OSError) as error:
+                messagebox.showerror("Masked text", str(error), parent=dialog)
+                return
+            messagebox.showinfo("Masked text", "Text file saved. Review it before sharing.", parent=dialog)
+        ttk.Button(dialog, text="Save masked text", command=save).pack(anchor="e", padx=12, pady=12)
     def replace_all(self, _event=None):
         """Replace literal, case-sensitive matches in the currently selected block."""
         if not self.active or self.busy:

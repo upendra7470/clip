@@ -32,6 +32,9 @@ A searchable PDF export renders every selected page as an image and adds an invi
 
 Office editing is limited to the supported text and cell operations. Layout editing, spreadsheet formula recalculation, and fidelity for advanced Office features are outside this version. Save an edited copy and review it in your Office app before using it as your primary document.
 
+## Preview masked text
+
+Choose **Mask text** to review the selected block with detected email addresses, supported phone numbers, IPv4 addresses, and valid card numbers replaced by labels. Edit the preview and save a separate TXT file. Detection is pattern-based and can miss private information; inspect the entire exported file before sharing. This does not redact visible text in a scan or PDF, and it does not change the original file.
 ## Review an extracted table
 
 Select a text block and choose **Table**. Clip detects a table using text separators and opens an editable CSV preview. Check the cells, then export to CSV, Excel, or JSON. Detection is heuristic and may miss or combine rows. CSV and Excel exports prefix formula-like cells with an apostrophe to reduce spreadsheet formula execution; JSON preserves the entered text.
