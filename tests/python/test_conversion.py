@@ -45,13 +45,14 @@ class ConversionTests(unittest.TestCase):
                 if ext in {'.png','.jpg','.jpeg','.webp','.gif','.bmp','.tif','.tiff'}:
                     with Image.open(target) as image: image.verify()
     def test_csv_workbook_round_trip_and_formula_strings(self):
-        source=self.source('rows.csv','name,value\n"line, one","hello\nworld"\nformula,=1+1\n')
+        source=self.root/'rows.csv'
+        source.write_bytes(b'name,value\n"line, one","hello\r\nworld"\nformula,=1+1\n')
         workbook=self.root/'rows.xlsx'; convert(source,workbook)
-        book=load_workbook(workbook); self.assertEqual(book.active['B2'].value,'hello\nworld')
+        book=load_workbook(workbook); self.assertEqual(book.active['B2'].value,'hello\r\nworld')
         self.assertEqual(book.active['B3'].data_type,'s'); book.close()
         target=self.root/'back.csv'; convert(workbook,target)
         with target.open(newline='') as stream: rows=list(csv.reader(stream))
-        self.assertEqual(rows[1],['line, one','hello\nworld'])
+        self.assertEqual(rows[1],['line, one','hello\r\nworld'])
         self.assertEqual(rows[2][1],"'=1+1")
     def test_multiple_sheets_and_pdf_pages_numbered(self):
         source=self.pdf(pages=2); result=convert(source,self.root/'pages.png')
