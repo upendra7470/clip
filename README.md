@@ -96,6 +96,10 @@ The URL example reads Clip's changelog from GitHub. Extraction and OCR run on yo
 
 With an installed, running local Ollama model, ask a question using `clip-python --ai-ask "When is payment due?" --ai-model YOUR_MODEL --stdout report.pdf`. Clip shows the answer alongside selected source excerpts. In Clip Editor, **Text tools → Ask AI** searches all retained document pages and supports follow-up questions. A cloud provider can also be configured explicitly through the Python CLI. Check AI answers against the excerpts: retrieval is limited and citations are not automatically verified. See the [AI guide](docs/PYTHON.md#ask-documents-with-ai) for setup, privacy, and limitations.
 
+## Convert files
+
+`clip --convert jntuh.pdf to jntuh.docx` saves a converted file automatically. Convert documents, spreadsheets, and images using the destination extension; run `clip --conversions` for the supported formats. This command uses the separately installed Python engines. You can also run `clip-python --convert jntuh.pdf to jntuh.docx` directly. See [conversion setup, supported formats, and layout limitations](docs/CONVERSION.md).
+
 ## Development
 
 Build from the repository root with the Go version specified in [go.mod](go.mod).

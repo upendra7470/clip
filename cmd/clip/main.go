@@ -75,6 +75,14 @@ func Run(args []string, stdout, stderr io.Writer) int {
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		switch args[0] {
+		case "--convert":
+			return runConversion(args[1:], stdout, stderr)
+		case "--conversions":
+			if len(args) != 1 {
+				fmt.Fprintln(stderr, "Usage: clip --conversions")
+				return 1
+			}
+			return conversionRunner(args, stdout, stderr)
 		case "update":
 			return runUpdate(args[1:], stdout, stderr)
 		case "--review", "-review":
@@ -1597,6 +1605,8 @@ Common options
   --ocr-status         Check the bundled OCR engine
   --version            Show the installed version
   -h, --help           Show this guide
+  --convert IN to OUT  Convert a file and save it (requires Python engines)
+  --conversions        List supported input and output formats
   --help-all           List every option and its default where applicable
 `)
 }
@@ -1951,7 +1961,7 @@ func validateOCRLanguage(language string) error {
 }
 
 func completionScript(shell string) (string, error) {
-	flags := "--help --help-all --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --summarize --ask --compare --sentences --sensitive --redact --sensitive-types --manifest --verify-manifest --quality --min-quality --stdin --stdin-name --jobs --smart --enhance --image --pdf --screen --review --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
+	flags := "--convert --conversions --help --help-all --version --list --inspect --ocr-status --models --model-install --model-use --model-remove --presets --preset-save --preset-run --preset-delete --watch-folder --output-dir --once --interval --summarize --ask --compare --sentences --sensitive --redact --sensitive-types --manifest --verify-manifest --quality --min-quality --stdin --stdin-name --jobs --smart --enhance --image --pdf --screen --review --rich --make-searchable --watch --clipboard --auto --index --search --library --limit --schema --tables --layout --format --chunks --output --stdout --recursive --lang --completion"
 	switch strings.ToLower(shell) {
 	case "bash":
 		return "_clip() { COMPREPLY=( $(compgen -W '" + flags + "' -- \"${COMP_WORDS[COMP_CWORD]}\") ); }\ncomplete -F _clip clip\n", nil

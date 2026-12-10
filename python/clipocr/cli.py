@@ -19,6 +19,8 @@ FORMATS = ("text", "markdown", "json", "jsonl", "csv")
 
 def parser():
     cli = argparse.ArgumentParser(prog="clip-python", description="Extract text from documents and images locally.")
+    cli.add_argument("--conversions", action="store_true", help="list conversion formats")
+    cli.add_argument("--convert", nargs=3, metavar=("INPUT", "to", "OUTPUT"), help="convert and save a file")
     cli.add_argument("--version", action="version", version=f"Clip Python {__version__}")
     cli.add_argument("--help-all", action="help")
     cli.add_argument("--completion", choices=("bash", "zsh", "fish", "powershell"))
@@ -346,7 +348,16 @@ def main(argv=None):
         cli.print_help()
         return 0
     try:
+        if argv[0] == "--convert":
+            from .convert import main as convert_main
+            return convert_main(argv[1:])
+        if argv == ["--conversions"]:
+            from .convert import formats
+            print(formats())
+            return 0
         args = cli.parse_args(argv)
+        if args.convert or args.conversions:
+            raise ValueError("Use --convert INPUT to OUTPUT or --conversions as a standalone command")
         if args.completion:
             from .completion import script
 
