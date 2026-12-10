@@ -48,6 +48,7 @@ class Editor:
         self.root.bind(f"<{modifier}-o>", self.pick_file)
         self.root.bind(f"<{modifier}-s>", self.save_primary)
         self.root.bind(f"<{modifier}-f>", self.find)
+        self.root.bind(f"<{modifier}-Shift-h>", self.replace_all)
         style = ttk.Style(root)
         style.theme_use("clam")
         style.configure("TButton", font=(self.family, 10), padding=(10, 7),
@@ -144,6 +145,7 @@ class Editor:
         self.editor_title = self.label(editor_head, "Editable text", 13, bold=True, bg=WHITE)
         self.editor_title.pack(side="left")
         ttk.Button(editor_head, text="Find", command=self.find).pack(side="right")
+        ttk.Button(editor_head, text="Replace", command=self.replace_all).pack(side="right", padx=(0, 6))
         holder = tk.Frame(edit_pane, bg=WHITE, padx=15, pady=8)
         holder.pack(fill="both", expand=True)
         self.editor = tk.Text(holder, undo=True, wrap="word", bg=WHITE, fg=INK, insertbackground=INK,
@@ -505,6 +507,34 @@ class Editor:
             self.status_message("Match found")
         else:
             self.status_message("No match in this text")
+        return "break"
+
+    def replace_all(self, _event=None):
+        """Replace literal, case-sensitive matches in the currently selected block."""
+        if not self.active or self.busy:
+            return "break"
+        term = simpledialog.askstring("Replace in current text", "Find (case-sensitive)", parent=self.root)
+        if not term:
+            return "break"
+        replacement = simpledialog.askstring("Replace in current text", "Replace with (leave empty to delete)",
+                                             parent=self.root)
+        if replacement is None:
+            return "break"
+        original = self.editor.get("1.0", "end-1c")
+        count = original.count(term)
+        if not count:
+            self.status_message("No match in this text")
+            return "break"
+        if replacement == term:
+            self.status_message("Replacement is unchanged")
+            return "break"
+        self.editor.edit_separator()
+        self.editor.delete("1.0", "end")
+        self.editor.insert("1.0", original.replace(term, replacement))
+        self.editor.edit_separator()
+        self.editor.tag_remove("found", "1.0", "end")
+        self.queue_draft()
+        self.status_message(f"Replaced {count} {'match' if count == 1 else 'matches'} in current text")
         return "break"
 
     def save_primary(self, _event=None):
