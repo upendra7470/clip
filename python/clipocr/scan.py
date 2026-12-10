@@ -89,6 +89,25 @@ def render(words, layout="auto"):
     return "\n".join(lines)
 
 
+def select_candidate(candidates):
+    """Prefer confident OCR retries without losing most baseline content.
+
+    Coverage is measured in recognized non-whitespace characters, not document
+    accuracy. The baseline can be empty when the source is rotated or faint.
+    """
+    baseline = candidates[0]
+    baseline_size = sum(len(word.text) for word in baseline)
+
+    def size(words):
+        return sum(len(word.text) for word in words)
+
+    def score(words):
+        return sum(len(word.text) * word.confidence ** 2 for word in words)
+
+    eligible = [words for words in candidates if size(words) * 2 >= baseline_size]
+    return max(eligible, key=score)
+
+
 def recognize(image, *, layout="auto", enhance=False):
     image = ImageOps.exif_transpose(image)
     check_image(image)
@@ -96,11 +115,8 @@ def recognize(image, *, layout="auto", enhance=False):
     if not enhance and baseline and median(word.confidence for word in baseline) >= 0.75:
         return render(baseline, layout)
     # Keep input orientation for the fast path. Compare retry confidence and coverage.
-    def score(words):
-        return sum(len(word.text) * word.confidence ** 2 for word in words)
-
     grayscale = ImageOps.autocontrast(image.convert("L"))
     candidates = [baseline, positioned(grayscale)]
     for angle in (90, 180, 270):
         candidates.append(positioned(grayscale.rotate(angle, expand=True)))
-    return render(max(candidates, key=score), layout)
+    return render(select_candidate(candidates), layout)
