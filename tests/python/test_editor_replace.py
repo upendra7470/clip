@@ -44,3 +44,33 @@ class ReplaceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class NavigationTests(unittest.TestCase):
+    def test_next_match_wraps_at_end(self):
+        editor = Mock()
+        editor.active = True
+        editor.busy = False
+        editor.find_term = "invoice"
+        editor.editor.tag_ranges.return_value = ("1.0", "1.7")
+        Editor.find_next(editor)
+        editor._find_from.assert_called_once_with("1.7")
+
+    def test_search_wraps_and_highlights(self):
+        editor = Mock()
+        editor.find_term = "abc"
+        editor.editor.search.side_effect = ["", "1.0"]
+        Editor._find_from(editor, "4.0")
+        self.assertEqual(editor.editor.search.call_count, 2)
+        editor.editor.tag_add.assert_called_once_with("found", "1.0", "1.0+3c")
+
+    def test_text_zoom_is_bounded_and_can_reset(self):
+        editor = Mock()
+        editor.family = "Arial"
+        editor.text_size = 28
+        Editor.zoom_text(editor, 1)
+        self.assertEqual(editor.text_size, 28)
+        Editor.zoom_text(editor, 0)
+        self.assertEqual(editor.text_size, 12)
+        editor.text_size = 9
+        Editor.zoom_text(editor, -1)
+        self.assertEqual(editor.text_size, 9)
