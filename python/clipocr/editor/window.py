@@ -10,7 +10,7 @@ from tkinter import filedialog, font, messagebox, simpledialog, ttk
 from PIL import Image, ImageTk
 
 from ..documents import SUPPORTED
-from . import export
+from . import batch, export
 from .session import Session
 
 PAPER = "#f7f8f5"
@@ -74,6 +74,7 @@ class Editor:
         self.filename.pack(side="left", fill="x", expand=True, anchor="w")
         self.open_button = ttk.Button(top, text="Open file", command=self.pick_file)
         self.open_button.pack(side="right")
+        ttk.Button(top, text="Batch", command=self.batch_files).pack(side="right", padx=(0, 8))
         self.export_button = ttk.Button(top, text="Export", command=self.export_menu)
         self.export_button.pack(side="right", padx=(0, 8))
         self.save_button = ttk.Button(top, text="Save copy", style="Primary.TButton", command=self.save_primary)
@@ -237,10 +238,43 @@ class Editor:
 
     def drop_file(self, event):
         paths = self.root.tk.splitlist(event.data)
-        if len(paths) == 1:
+        if len(paths) == 1 and not Path(paths[0]).is_dir():
             self.open_path(paths[0])
         else:
-            self.status_message("Drop one file at a time.")
+            self.start_batch(paths)
+
+    def batch_files(self):
+        if self.busy:
+            return
+        paths = filedialog.askopenfilenames(parent=self.root, title="Select documents")
+        if paths:
+            self.start_batch(paths)
+
+    def start_batch(self, paths):
+        if self.busy:
+            return
+        output = filedialog.askdirectory(parent=self.root, title="Choose batch output folder")
+        if not output:
+            return
+        # Tk widgets are only touched by the main thread; the worker reports via a queue.
+        import queue
+        updates = queue.Queue()
+        def process():
+            return batch.process(paths, output, lambda *args: updates.put(args))
+        def poll():
+            while not updates.empty():
+                number, total, result = updates.get_nowait()
+                self.status_message(f"Processed {number}/{total}: {result[0].name}")
+            if self.busy:
+                self.root.after(100, poll)
+        def done(results):
+            failed = [(path.name, error) for path, _, error in results if error]
+            summary = f"Saved {len(results) - len(failed)} of {len(results)} files to {output}."
+            if failed:
+                summary += "\n\nFailed or already exists:\n" + "\n".join(f"{name}: {error}" for name, error in failed[:10])
+            messagebox.showinfo("Batch extraction", summary, parent=self.root)
+        self.run_job(process, done, "Preparing batch…")
+        self.root.after(100, poll)
 
     def open_path(self, path):
         if self.busy or not self.flush_draft():
