@@ -3,11 +3,11 @@ package parser
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/upendra7470/clip/internal/filetype"
+	"github.com/upendra7470/clip/internal/security"
 )
 
 // Parser interface defines the contract for all parsers
@@ -95,15 +95,7 @@ func NewDocumentUnit(text string, meta map[string]interface{}) *DocumentUnit {
 
 // ParseFile parses the given file and returns a DocumentUnit
 func ParseFile(path string) (*DocumentUnit, error) {
-	// #nosec G304 -- Clip intentionally opens the local document path selected by the user.
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open file: %w", err)
-	}
-	defer file.Close()
-
-	limitedReader := io.LimitReader(file, MaxFileSize)
-	text, err := io.ReadAll(limitedReader)
+	text, err := security.ReadFileBounded(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read file: %w", err)
 	}

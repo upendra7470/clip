@@ -30,11 +30,60 @@ def formats():
             'JSON/YAML interchange preserves structured values. Existing files are never overwritten.')
 
 
+def _unique_mapping(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate structured key: {key!r}")
+        result[key] = value
+    return result
+
+
 def _structured(source):
-    if source.suffix.lower() == '.json':
-        with source.open(encoding='utf-8-sig') as stream: return json.load(stream)
-    import yaml
-    with source.open(encoding='utf-8-sig') as stream: return yaml.safe_load(stream)
+    with source.open(encoding="utf-8-sig") as stream:
+        if source.suffix.lower() == ".json":
+            return json.load(stream, object_pairs_hook=_unique_mapping)
+
+        import yaml
+
+        class UniqueLoader(yaml.SafeLoader):
+            def construct_mapping(self, node, deep=False):
+                self.flatten_mapping(node)
+                return _unique_mapping(self.construct_pairs(node, deep=deep))
+
+        return yaml.load(stream, Loader=UniqueLoader)
+
+
+def _validate_json_types(value, seen=None):
+    if type(value) in (str, int, bool, float, type(None)):
+        return
+    if type(value) not in (list, dict):
+        raise ValueError(f"JSON cannot represent a YAML value of type {type(value).__name__}.")
+    if seen is None:
+        seen = set()
+    if id(value) in seen:
+        return
+    seen.add(id(value))
+    if isinstance(value, dict):
+        if any(not isinstance(key, str) for key in value):
+            raise ValueError("JSON object keys must be strings.")
+        value = value.values()
+    for item in value:
+        _validate_json_types(item, seen)
+
+
+def _write_json(value, target):
+    _validate_json_types(value)
+    encoder = json.JSONEncoder(ensure_ascii=False, indent=2, allow_nan=False)
+    size = 0
+    with target.open("wb") as stream:
+        for chunk in encoder.iterencode(value):
+            data = chunk.encode("utf-8")
+            size += len(data)
+            if size >= MAX_OUTPUT:
+                raise ValueError("Output exceeds 256 MiB.")
+            stream.write(data)
+        stream.write(b"\n")
 
 
 def _sheets(source):
@@ -64,17 +113,19 @@ def _sheets(source):
 
 
 def _units(source):
+    budget = documents.TextBudget(MAX_TEXT)
     if source.suffix.lower() in documents.IMAGES:
         from .scan import recognize
-        units = [recognize(_rgb(image)) for image, _ in _frames(source)]
-    elif source.suffix.lower() in {'.csv', '.tsv', '.xlsx'}:
-        units = ['\n'.join('\t'.join('' if value is None else str(value) for value in row) for row in rows)
-                 for _, rows in _sheets(source)]
-    else:
-        units = documents.extract(source)
-    if sum(len(unit) for unit in units) > MAX_TEXT:
-        raise ValueError('Extracted text exceeds the 12 MiB conversion limit.')
-    return units
+        return budget.collect(recognize(_rgb(image)) for image, _ in _frames(source))
+    if source.suffix.lower() in {".csv", ".tsv", ".xlsx"}:
+        sections = []
+        for _, rows in _sheets(source):
+            start = len(budget.units)
+            for row in rows:
+                budget.append("\t".join("" if value is None else str(value) for value in row) + "\n")
+            sections.append("".join(budget.units[start:]).removesuffix("\n"))
+        return sections
+    return documents.extract(source, max_text=MAX_TEXT)
 
 
 def _text_pdf(units, target):
@@ -155,7 +206,7 @@ def _write_content(source,target,units):
     elif ext in {'.html','.htm'}:
         target.write_text('<!doctype html><meta charset="utf-8"><title>'+html.escape(source.name)+'</title>\n'+
                           '\n'.join('<pre>'+html.escape(unit)+'</pre>' for unit in units),encoding='utf-8')
-    elif ext=='.json': target.write_text(json.dumps(payload,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+    elif ext=='.json': _write_json(payload, target)
     elif ext=='.jsonl': target.write_text(''.join(json.dumps({'unit':i,'text':unit},ensure_ascii=False)+'\n' for i,unit in enumerate(units,1)),encoding='utf-8')
     elif ext in {'.yaml','.yml'}:
         import yaml
@@ -248,7 +299,9 @@ def convert(source,destination):
                 path=staged if len(sheets)==1 else stage/f'{target.stem}-{i:03d}{ext}'
                 _write_csv(rows,path); outputs.append(path)
         else:
-            _write_content(source,staged,_units(source)); outputs=[staged]
+            structured = ext in {'.json', '.yaml', '.yml'} and source.suffix.lower() in {'.json', '.yaml', '.yml'}
+            _write_content(source, staged, [] if structured else _units(source))
+            outputs = [staged]
         if not outputs: raise ValueError('Conversion produced no output.')
         if sum(p.stat().st_size for p in outputs)>MAX_OUTPUT: raise ValueError('Output exceeds 256 MiB.')
         if (source.stat().st_size,source.stat().st_mtime_ns)!=before: raise ValueError('Source changed during conversion.')
