@@ -2,6 +2,7 @@ package xlsx
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -48,8 +49,7 @@ func NewParser() *Parser {
 
 // Parse reads an XLSX file and extracts readable text representation.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	limitedReader := io.LimitReader(reader, parser.MaxFileSize)
-	text, err := io.ReadAll(limitedReader)
+	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read xlsx: %w", err)
 	}
@@ -64,8 +64,12 @@ func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
 
 // ParseFile implements the parser.Parser interface method for parsing files
 func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
+	result, err := p.ParseWithContext(context.Background(), parser.ParseRequest{File: path})
+	if err != nil {
+		return nil, err
+	}
 	return &parser.DocumentUnit{
-		Text: "xlsx file content for " + path,
+		Text: result.Text,
 		Meta: map[string]interface{}{
 			"path": path,
 			"type": filetype.FileTypeXLSX,
@@ -80,7 +84,10 @@ func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) 
 
 // ParseWithContext implements the parser.Parser interface method for parsing with context
 func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) (parser.ParseResult, error) {
-	lines, err := readXLSXLines(req.File)
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
+	lines, err := readXLSXRows(ctx, req.File, 1, -1)
 	if err != nil {
 		return parser.ParseResult{}, err
 	}
@@ -110,7 +117,7 @@ func (p *Parser) FileType() filetype.FileType {
 // ListUnits implements the parser.DocumentLister interface for XLSX files.
 func (p *Parser) ListUnits(ctx context.Context, req parser.ParseRequest) (int, []string, error) {
 	// Open the XLSX file
-	file, err := os.Open(req.File)
+	fileData, err := security.ReadFileBounded(req.File)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return 0, nil, wrapError(fmt.Sprintf("file %s does not exist", req.File), err)
@@ -120,19 +127,12 @@ func (p *Parser) ListUnits(ctx context.Context, req parser.ParseRequest) (int, [
 		}
 		return 0, nil, wrapError(fmt.Sprintf("error opening file %s: %v", req.File, err), err)
 	}
-	defer file.Close()
-
-	// Get file info for size
-	fileInfo, err := file.Stat()
-	if err != nil {
-		return 0, nil, wrapError("failed to get file info", err)
-	}
-	if err := validateXLSXArchive(file, fileInfo.Size()); err != nil {
+	if err := validateXLSXArchive(bytes.NewReader(fileData), int64(len(fileData))); err != nil {
 		return 0, nil, err
 	}
 
 	// Read the XLSX file
-	xlsxFile, err := excelize.OpenReader(file)
+	xlsxFile, err := excelize.OpenReader(bytes.NewReader(fileData))
 	if err != nil {
 		return 0, nil, wrapError("failed to parse XLSX file", err)
 	}
@@ -150,7 +150,7 @@ func (p *Parser) ListUnits(ctx context.Context, req parser.ParseRequest) (int, [
 	for _, sheetName := range sheetNames {
 		rows, err := xlsxFile.Rows(sheetName)
 		if err != nil {
-			continue
+			return 0, nil, wrapError("failed to read XLSX worksheet", err)
 		}
 		rowCount := 0
 		for rows.Next() {
@@ -179,6 +179,9 @@ func (p *Parser) GetRangeUnit() parser.RangeUnit {
 
 // ParseRange extracts text from a specific row range in an XLSX file.
 func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start, end int) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	// Handle sentinel values BEFORE validation
 	// -1 means "from start" for start, or "to end" for end
 	// These will be normalized by the parser implementations
@@ -190,7 +193,7 @@ func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start,
 		return parser.ParseResult{}, wrapError(fmt.Sprintf("invalid row range: start row must not be greater than end row (got %d-%d)", start, end), nil)
 	}
 
-	lines, err := readXLSXRows(req.File, start, end)
+	lines, err := readXLSXRows(ctx, req.File, start, end)
 	if err != nil {
 		return parser.ParseResult{}, err
 	}
@@ -216,15 +219,9 @@ func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start,
 	}, nil
 }
 
-// readXLSXLines reads an XLSX file and returns logical rows.
-// XLSX files are ZIP archives; anything else is rejected as invalid.
-func readXLSXLines(path string) ([]string, error) {
-	return readXLSXRows(path, 1, -1)
-}
-
-func readXLSXRows(path string, start, end int) ([]string, error) {
+func readXLSXRows(ctx context.Context, path string, start, end int) ([]string, error) {
 	// #nosec G304 -- Clip intentionally opens the local document path selected by the user.
-	file, err := os.Open(path)
+	fileData, err := security.ReadFileBounded(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, wrapError(fmt.Sprintf("file %s does not exist", path), err)
@@ -234,21 +231,12 @@ func readXLSXRows(path string, start, end int) ([]string, error) {
 		}
 		return nil, wrapError(fmt.Sprintf("error opening file %s: %v", path, err), err)
 	}
-	defer file.Close()
 
-	fileInfo, err := file.Stat()
-	if err != nil {
-		return nil, wrapError("failed to get XLSX file info", err)
-	}
-
-	if fileInfo.Size() > parser.MaxFileSize {
-		return nil, wrapError(fmt.Sprintf("file %s exceeds maximum allowed size of %d bytes", path, parser.MaxFileSize), nil)
-	}
-	if err := validateXLSXArchive(file, fileInfo.Size()); err != nil {
+	if err := validateXLSXArchive(bytes.NewReader(fileData), int64(len(fileData))); err != nil {
 		return nil, err
 	}
 
-	xlsxFile, err := excelize.OpenReader(file)
+	xlsxFile, err := excelize.OpenReader(bytes.NewReader(fileData))
 	if err != nil {
 		return nil, wrapError(fmt.Sprintf("invalid XLSX file: %s", path), err)
 	}
@@ -259,33 +247,40 @@ func readXLSXRows(path string, start, end int) ([]string, error) {
 		return nil, wrapError(fmt.Sprintf("invalid XLSX file: %s contains no worksheets", path), nil)
 	}
 
-	rows, err := xlsxFile.Rows(sheets[0])
-	if err != nil {
-		return nil, wrapError("failed to read XLSX worksheet", err)
-	}
-	defer rows.Close()
-
 	var lines []string
 	rowNumber := 0
-	for rows.Next() {
-		rowNumber++
-		if rowNumber < start {
-			continue
-		}
-		if end != -1 && rowNumber > end {
-			break
-		}
-		columns, err := rows.Columns()
+	for _, sheet := range sheets {
+		rows, err := xlsxFile.Rows(sheet)
 		if err != nil {
-			return nil, wrapError("failed to read XLSX row", err)
+			return nil, wrapError("failed to read XLSX worksheet", err)
 		}
-		lines = append(lines, strings.Join(columns, ", "))
-		if end != -1 && rowNumber == end {
+		for rows.Next() {
+			if err := ctx.Err(); err != nil {
+				_ = rows.Close()
+				return nil, err
+			}
+			rowNumber++
+			if rowNumber < start {
+				continue
+			}
+			columns, err := rows.Columns()
+			if err != nil {
+				_ = rows.Close()
+				return nil, wrapError("failed to read XLSX row", err)
+			}
+			lines = append(lines, strings.Join(columns, ", "))
+			if rowNumber == end {
+				break
+			}
+		}
+		rowErr := rows.Error()
+		closeErr := rows.Close()
+		if err := errors.Join(rowErr, closeErr); err != nil {
+			return nil, wrapError("failed to read XLSX rows", err)
+		}
+		if rowNumber == end {
 			break
 		}
-	}
-	if err := rows.Error(); err != nil {
-		return nil, wrapError("failed to read XLSX rows", err)
 	}
 	if rowNumber < start || (end != -1 && rowNumber < end) {
 		return nil, wrapError(fmt.Sprintf("requested row range exceeds XLSX row count (file has %d rows, requested %d-%d)", rowNumber, start, end), nil)
@@ -293,7 +288,7 @@ func readXLSXRows(path string, start, end int) ([]string, error) {
 	return lines, nil
 }
 
-func validateXLSXArchive(file *os.File, size int64) error {
+func validateXLSXArchive(file io.ReaderAt, size int64) error {
 	archive, err := zip.NewReader(file, size)
 	if err != nil {
 		return wrapError("invalid XLSX file: not a valid ZIP archive", err)

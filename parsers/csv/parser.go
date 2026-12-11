@@ -11,6 +11,7 @@ import (
 
 	"github.com/upendra7470/clip/internal/filetype"
 	"github.com/upendra7470/clip/internal/parser"
+	"github.com/upendra7470/clip/internal/security"
 )
 
 // CSVParserError represents an error that occurs during CSV parsing.
@@ -46,8 +47,7 @@ func NewParser() *Parser {
 
 // Parse reads a CSV file and extracts readable text representation.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	limitedReader := io.LimitReader(reader, parser.MaxFileSize)
-	text, err := io.ReadAll(limitedReader)
+	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read csv: %w", err)
 	}
@@ -61,8 +61,12 @@ func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
 
 // ParseFile implements the parser.Parser interface method for parsing files
 func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
+	result, err := p.ParseWithContext(context.Background(), parser.ParseRequest{File: path})
+	if err != nil {
+		return nil, err
+	}
 	return &parser.DocumentUnit{
-		Text: "csv file content for " + path,
+		Text: result.Text,
 		Meta: map[string]interface{}{
 			"path": path,
 			"type": "csv",
@@ -77,6 +81,9 @@ func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) 
 
 // ParseWithContext implements the parser.Parser interface method for parsing with context
 func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	file, err := os.Open(req.File)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -173,6 +180,9 @@ func (p *Parser) GetRangeUnit() parser.RangeUnit {
 
 // ParseRange extracts text from a specific row range in a CSV file.
 func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start, end int) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	// Handle sentinel values BEFORE validation
 	// -1 means "from start" for start, or "to end" for end
 	// These will be normalized by the parser implementations

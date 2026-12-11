@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -30,3 +31,12 @@ class LibraryBrowserTests(unittest.TestCase):
             report = library.refresh_documents(fail, db)
             self.assertEqual(len(report['errors']), 1)
             self.assertIn('original', library.search('original', db, 10)[0][1])
+
+    def test_remove_accepts_relative_path(self):
+        with tempfile.TemporaryDirectory(dir=Path.cwd()) as tmp:
+            path, db = Path(tmp)/'relative.txt', Path(tmp)/'index.db'
+            path.write_text('indexed')
+            library.index_files([path], Path.read_text, db)
+            library.remove_documents([os.path.relpath(path)], db)
+            self.assertEqual(library.list_documents(db), [])
+            self.assertTrue(path.exists())

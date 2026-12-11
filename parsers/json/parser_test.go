@@ -527,7 +527,7 @@ func TestErrorWrapping(t *testing.T) {
 
 func TestGetRangeUnit(t *testing.T) {
 	p := &Parser{}
-	want := parser.RangeUnit("entries")
+	want := parser.RangeUnitLines
 
 	if got := p.GetRangeUnit(); got != want {
 		t.Errorf("GetRangeUnit() = %q, want %q", got, want)
@@ -637,4 +637,27 @@ func TestParseRangeOpenEnded(t *testing.T) {
 // containsError checks if a string contains a substring.
 func containsError(s, substr string) bool {
 	return strings.Contains(s, substr)
+}
+
+func TestRejectTrailingJSONAcrossEntryPoints(t *testing.T) {
+	const input = `{"first": 1} {"second": 2}`
+	path := filepath.Join(t.TempDir(), "trailing.json")
+	if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p := NewParser()
+	ctx := context.Background()
+	req := parser.ParseRequest{File: path}
+	if _, err := p.Parse(strings.NewReader(input)); err == nil {
+		t.Error("Parse accepted trailing JSON")
+	}
+	if _, err := p.ParseFile(path); err == nil {
+		t.Error("ParseFile accepted trailing JSON")
+	}
+	if _, _, err := p.ListUnits(ctx, req); err == nil {
+		t.Error("ListUnits accepted trailing JSON")
+	}
+	if _, err := p.ParseRange(ctx, req, 1, 1); err == nil {
+		t.Error("ParseRange accepted trailing JSON")
+	}
 }

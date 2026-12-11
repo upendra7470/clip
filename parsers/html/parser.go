@@ -10,6 +10,7 @@ import (
 
 	"github.com/upendra7470/clip/internal/filetype"
 	"github.com/upendra7470/clip/internal/parser"
+	"github.com/upendra7470/clip/internal/security"
 )
 
 // HTMLParserError represents an error that occurs during HTML parsing.
@@ -45,8 +46,7 @@ func NewParser() *Parser {
 
 // Parse reads an HTML file and extracts readable text content.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	limitedReader := io.LimitReader(reader, parser.MaxFileSize)
-	text, err := io.ReadAll(limitedReader)
+	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read html: %w", err)
 	}
@@ -60,8 +60,12 @@ func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
 
 // ParseFile implements the parser.Parser interface method for parsing files
 func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
+	result, err := p.ParseWithContext(context.Background(), parser.ParseRequest{File: path})
+	if err != nil {
+		return nil, err
+	}
 	return &parser.DocumentUnit{
-		Text: "html file content for " + path,
+		Text: result.Text,
 		Meta: map[string]interface{}{
 			"path": path,
 			"type": "html",
@@ -76,8 +80,11 @@ func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) 
 
 // ParseWithContext implements the parser.Parser interface method for parsing with context
 func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	// Read the file content
-	content, err := os.ReadFile(req.File)
+	content, err := security.ReadFileBounded(req.File)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return parser.ParseResult{}, wrapError(fmt.Sprintf("file %s does not exist", req.File), err)
@@ -121,7 +128,7 @@ func (p *Parser) GetRangeUnit() parser.RangeUnit {
 
 // ListUnits implements the parser.DocumentLister interface for HTML files.
 func (p *Parser) ListUnits(ctx context.Context, req parser.ParseRequest) (int, []string, error) {
-	content, err := os.ReadFile(req.File)
+	content, err := security.ReadFileBounded(req.File)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return 0, nil, wrapError(fmt.Sprintf("file %s does not exist", req.File), err)
@@ -152,6 +159,9 @@ func (p *Parser) ListUnits(ctx context.Context, req parser.ParseRequest) (int, [
 
 // ParseRange extracts text from a specific text block range in an HTML file.
 func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start, end int) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	// Validate text block range
 	if start < 1 {
 		return parser.ParseResult{}, wrapError(fmt.Sprintf("text block numbers must start from 1, got %d-%d", start, end), nil)
@@ -164,7 +174,7 @@ func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start,
 	}
 
 	// Read the file content
-	content, err := os.ReadFile(req.File)
+	content, err := security.ReadFileBounded(req.File)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return parser.ParseResult{}, wrapError(fmt.Sprintf("file %s does not exist", req.File), err)

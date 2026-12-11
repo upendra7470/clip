@@ -2,6 +2,7 @@ package pptx
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/xml"
 	"errors"
@@ -52,8 +53,7 @@ func NewParser() *Parser {
 // PPTX files are ZIP archives containing XML files.
 // This parser extracts text from ppt/slides/slide*.xml <a:t> nodes.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	limitedReader := io.LimitReader(reader, parser.MaxFileSize)
-	text, err := io.ReadAll(limitedReader)
+	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read pptx: %w", err)
 	}
@@ -67,8 +67,12 @@ func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
 
 // ParseFile implements the parser.Parser interface method for parsing files
 func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
+	result, err := p.ParseWithContext(context.Background(), parser.ParseRequest{File: path})
+	if err != nil {
+		return nil, err
+	}
 	return &parser.DocumentUnit{
-		Text: "pptx file content for " + path,
+		Text: result.Text,
 		Meta: map[string]interface{}{
 			"path": path,
 			"type": "pptx",
@@ -81,20 +85,11 @@ func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) 
 	return nil, fmt.Errorf("not implemented")
 }
 
-type pptxArchive struct {
-	file   *os.File
-	slides []*zip.File
-}
-
-func (a *pptxArchive) Close() error {
-	return a.file.Close()
-}
-
 // openPPTXSlides indexes slide entries without decompressing them. Callers
 // only inflate the slides they actually need.
-func openPPTXSlides(path string) (*pptxArchive, error) {
+func openPPTXSlides(path string) ([]*zip.File, error) {
 	// #nosec G304 -- Clip intentionally opens the local document path selected by the user.
-	file, err := os.Open(path)
+	fileData, err := security.ReadFileBounded(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, wrapError(fmt.Sprintf("file %s does not exist", path), err)
@@ -105,21 +100,13 @@ func openPPTXSlides(path string) (*pptxArchive, error) {
 		return nil, wrapError(fmt.Sprintf("error opening file %s: %v", path, err), err)
 	}
 
-	fileInfo, err := file.Stat()
+	zipReader, err := zip.NewReader(bytes.NewReader(fileData), int64(len(fileData)))
 	if err != nil {
-		_ = file.Close()
-		return nil, wrapError("failed to get file info", err)
-	}
-
-	zipReader, err := zip.NewReader(file, fileInfo.Size())
-	if err != nil {
-		_ = file.Close()
 		return nil, wrapError(fmt.Sprintf("invalid PPTX file: %s is not a valid ZIP archive", path), err)
 	}
 
 	// Check total uncompressed size to prevent zip bombs
 	if err := security.CheckZipArchiveTotalSize(zipReader.File); err != nil {
-		_ = file.Close()
 		return nil, wrapError("failed to read PPTX as ZIP archive", err)
 	}
 
@@ -131,7 +118,7 @@ func openPPTXSlides(path string) (*pptxArchive, error) {
 	}
 
 	if len(slideFiles) == 0 {
-		return &pptxArchive{file: file}, nil
+		return nil, nil
 	}
 
 	// PowerPoint stores slides as slide1.xml, slide2.xml, and so on. Numeric
@@ -140,7 +127,7 @@ func openPPTXSlides(path string) (*pptxArchive, error) {
 		return slideNumber(slideFiles[i].Name) < slideNumber(slideFiles[j].Name)
 	})
 
-	return &pptxArchive{file: file, slides: slideFiles}, nil
+	return slideFiles, nil
 }
 
 func slideNumber(name string) int {
@@ -154,19 +141,21 @@ func slideNumber(name string) int {
 
 // ParseWithContext implements the parser.Parser interface method for parsing with context
 func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) (parser.ParseResult, error) {
-	archive, err := openPPTXSlides(req.File)
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
+	slides, err := openPPTXSlides(req.File)
 	if err != nil {
 		return parser.ParseResult{}, err
 	}
-	defer archive.Close()
 
-	if len(archive.slides) == 0 {
+	if len(slides) == 0 {
 		return parser.ParseResult{}, wrapError("no slides found in PPTX", nil)
 	}
 
 	// Extract text from each slide
 	var result strings.Builder
-	for i, slide := range archive.slides {
+	for i, slide := range slides {
 		content, err := security.ReadZipFile(slide)
 		if err != nil {
 			return parser.ParseResult{}, wrapError(fmt.Sprintf("failed to read slide file %s", slide.Name), err)
@@ -209,16 +198,18 @@ func (p *Parser) GetRangeUnit() parser.RangeUnit {
 
 // ListUnits implements the parser.DocumentLister interface for PPTX files.
 func (p *Parser) ListUnits(ctx context.Context, req parser.ParseRequest) (int, []string, error) {
-	archive, err := openPPTXSlides(req.File)
+	slides, err := openPPTXSlides(req.File)
 	if err != nil {
 		return 0, nil, err
 	}
-	defer archive.Close()
-	return len(archive.slides), nil, nil
+	return len(slides), nil, nil
 }
 
 // ParseRange extracts text from a specific slide range in a PPTX file.
 func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start, end int) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	// Handle sentinel values BEFORE validation
 	// -1 means "from start" for start, or "to end" for end
 	// These will be normalized by the parser implementations
@@ -231,30 +222,29 @@ func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start,
 		return parser.ParseResult{}, wrapError(fmt.Sprintf("invalid slide range: start slide must not be greater than end slide (got %d-%d)", start, end), nil)
 	}
 
-	archive, err := openPPTXSlides(req.File)
+	slides, err := openPPTXSlides(req.File)
 	if err != nil {
 		return parser.ParseResult{}, err
 	}
-	defer archive.Close()
 
-	if len(archive.slides) == 0 {
+	if len(slides) == 0 {
 		return parser.ParseResult{}, wrapError("no slides found in PPTX", nil)
 	}
 
 	// Normalize end value if it's -1
 	if end == -1 {
-		end = len(archive.slides)
+		end = len(slides)
 	}
 
 	// Validate range against actual slide count
-	if start > len(archive.slides) || end > len(archive.slides) {
-		return parser.ParseResult{}, wrapError(fmt.Sprintf("requested slide range exceeds document slide count (document has %d slides, requested %d-%d)", len(archive.slides), start, end), nil)
+	if start > len(slides) || end > len(slides) {
+		return parser.ParseResult{}, wrapError(fmt.Sprintf("requested slide range exceeds document slide count (document has %d slides, requested %d-%d)", len(slides), start, end), nil)
 	}
 
 	// Extract text from the requested slide range
 	var result strings.Builder
-	for i := start - 1; i < end && i < len(archive.slides); i++ {
-		slide := archive.slides[i]
+	for i := start - 1; i < end && i < len(slides); i++ {
+		slide := slides[i]
 		content, err := security.ReadZipFile(slide)
 		if err != nil {
 			return parser.ParseResult{}, wrapError(fmt.Sprintf("failed to read slide file %s", slide.Name), err)

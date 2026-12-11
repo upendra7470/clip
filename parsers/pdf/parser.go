@@ -1,6 +1,7 @@
 package pdf
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"github.com/upendra7470/clip/internal/filetype"
 	clipLayout "github.com/upendra7470/clip/internal/layout"
 	"github.com/upendra7470/clip/internal/parser"
+	"github.com/upendra7470/clip/internal/security"
 	"github.com/upendra7470/clip/parsers/ocr"
 )
 
@@ -29,8 +31,7 @@ func NewParser() *Parser {
 // Parse reads a PDF file and extracts text content.
 // It uses the github.com/ledongthuc/pdf library for text extraction.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	limitedReader := io.LimitReader(reader, parser.MaxFileSize)
-	text, err := io.ReadAll(limitedReader)
+	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read pdf: %w", err)
 	}
@@ -45,8 +46,12 @@ func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
 
 // ParseFile implements the parser.Parser interface method for parsing files
 func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
+	result, err := p.ParseWithContext(context.Background(), parser.ParseRequest{File: path})
+	if err != nil {
+		return nil, err
+	}
 	return &parser.DocumentUnit{
-		Text: "pdf file content for " + path,
+		Text: result.Text,
 		Meta: map[string]interface{}{
 			"path": path,
 			"type": "pdf",
@@ -61,8 +66,11 @@ func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) 
 
 // ParseWithContext implements the parser.Parser interface method for parsing with context
 func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	// Open the PDF file
-	file, err := os.Open(req.File)
+	fileData, err := security.ReadFileBounded(req.File)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return parser.ParseResult{}, wrapError("Could not open PDF file:\n"+req.File+"\n\nReason:\nfile does not exist", err)
@@ -72,16 +80,9 @@ func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) 
 		}
 		return parser.ParseResult{}, wrapError("Could not open PDF file:\n"+req.File+"\n\nReason:\n"+err.Error(), err)
 	}
-	defer file.Close()
-
-	// Get file info for size
-	fileInfo, err := file.Stat()
-	if err != nil {
-		return parser.ParseResult{}, wrapError("failed to get file info", err)
-	}
 
 	// Parse the PDF
-	pdfReader, err := pdf.NewReader(file, fileInfo.Size())
+	pdfReader, err := pdf.NewReader(bytes.NewReader(fileData), int64(len(fileData)))
 	if err != nil {
 		return p.ocrPages(ctx, req.File, 1, -1, req.Selection)
 	}
@@ -130,6 +131,9 @@ func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) 
 
 // ParseRange extracts text from a specific page range in a PDF file.
 func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start, end int) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	// Validate page range first (before file operations)
 	if start < 1 {
 		return parser.ParseResult{}, wrapError(fmt.Sprintf("page numbers must start from 1, got %d-%d", start, end), nil)
@@ -142,7 +146,7 @@ func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start,
 	}
 
 	// Open the PDF file
-	file, err := os.Open(req.File)
+	fileData, err := security.ReadFileBounded(req.File)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return parser.ParseResult{}, wrapError("Could not open PDF file:\n"+req.File+"\n\nReason:\nfile does not exist", err)
@@ -152,16 +156,9 @@ func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start,
 		}
 		return parser.ParseResult{}, wrapError("Could not open PDF file:\n"+req.File+"\n\nReason:\n"+err.Error(), err)
 	}
-	defer file.Close()
-
-	// Get file info for size
-	fileInfo, err := file.Stat()
-	if err != nil {
-		return parser.ParseResult{}, wrapError("failed to get file info", err)
-	}
 
 	// Parse the PDF
-	pdfReader, err := pdf.NewReader(file, fileInfo.Size())
+	pdfReader, err := pdf.NewReader(bytes.NewReader(fileData), int64(len(fileData)))
 	if err != nil {
 		return p.ocrPages(ctx, req.File, start, end, req.Selection)
 	}
@@ -304,7 +301,7 @@ func (p *Parser) FileType() filetype.FileType {
 
 // ListUnits implements the parser.DocumentLister interface for PDF files.
 func (p *Parser) ListUnits(ctx context.Context, req parser.ParseRequest) (int, []string, error) {
-	file, err := os.Open(req.File)
+	fileData, err := security.ReadFileBounded(req.File)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return 0, nil, wrapError("Could not open PDF file:\n"+req.File+"\n\nReason:\nfile does not exist", err)
@@ -314,14 +311,8 @@ func (p *Parser) ListUnits(ctx context.Context, req parser.ParseRequest) (int, [
 		}
 		return 0, nil, wrapError("Could not open PDF file:\n"+req.File+"\n\nReason:\n"+err.Error(), err)
 	}
-	defer file.Close()
 
-	fileInfo, err := file.Stat()
-	if err != nil {
-		return 0, nil, wrapError("failed to get file info", err)
-	}
-
-	pdfReader, err := pdf.NewReader(file, fileInfo.Size())
+	pdfReader, err := pdf.NewReader(bytes.NewReader(fileData), int64(len(fileData)))
 	if err != nil {
 		return 0, nil, wrapError("failed to parse PDF", err)
 	}

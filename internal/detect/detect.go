@@ -109,7 +109,7 @@ func typeFromMagic(header []byte) filetype.FileType {
 	}
 
 	// RTF: {\rtf
-	if header[0] == '{' && header[1] == '\\' && header[2] == 'r' && header[3] == 't' && header[4] == 'f' {
+	if len(header) >= 5 && header[0] == '{' && header[1] == '\\' && header[2] == 'r' && header[3] == 't' && header[4] == 'f' {
 		return filetype.FileTypeRTF
 	}
 
@@ -148,6 +148,9 @@ func typeFromMagic(header []byte) filetype.FileType {
 	}
 
 	// JSON: starts with { or [
+	if len(header) == 4 && string(header) == `{\rt` {
+		return ""
+	}
 	if header[0] == '{' || header[0] == '[' {
 		return filetype.FileTypeJSON
 	}

@@ -16,12 +16,23 @@ case "$(uname -m)" in
   *) echo "Unsupported processor: $(uname -m)" >&2; exit 1 ;;
 esac
 
-mkdir -p "$install_dir"
+if ! mkdir -p "$install_dir" || [ ! -w "$install_dir" ]; then
+  echo "Cannot write to $install_dir. Choose a directory you own with CLIP_INSTALL_DIR." >&2
+  exit 1
+fi
+install_dir=$(cd -P "$install_dir" && pwd)
+destination="$install_dir/clip"
+if [ -d "$destination" ]; then
+  echo "Cannot install Clip: $destination is a directory." >&2
+  exit 1
+fi
 asset="clip_${os}_${arch}"
 release_url="https://github.com/$repo/releases/latest/download"
 tmp=$(mktemp "$install_dir/.clip-install.XXXXXX")
+checksums=
+trap 'rm -f "$tmp"; if [ -n "$checksums" ]; then rm -f "$checksums"; fi' EXIT
+trap 'exit 1' HUP INT TERM
 checksums=$(mktemp "$install_dir/.clip-checksums.XXXXXX")
-trap 'rm -f "$tmp" "$checksums"' EXIT HUP INT TERM
 
 curl --fail --location --retry 3 --progress-bar "$release_url/$asset" --output "$tmp"
 curl --fail --location --retry 3 --silent --show-error "$release_url/checksums.txt" --output "$checksums"
@@ -43,7 +54,11 @@ if [ "$(printf '%s' "$actual" | tr 'A-F' 'a-f')" != "$(printf '%s' "$expected" |
   exit 1
 fi
 chmod 755 "$tmp"
-mv "$tmp" "$install_dir/clip"
+mv "$tmp" "$destination"
+if [ ! -f "$destination" ] || [ ! -x "$destination" ]; then
+  echo "Clip was not installed as an executable file at $destination." >&2
+  exit 1
+fi
 
 echo "Clip installed at $install_dir/clip"
 case ":$PATH:" in

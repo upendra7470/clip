@@ -36,8 +36,8 @@ func TestIntegrationJSON(t *testing.T) {
 	req := parser.ParseRequest{File: filePath}
 
 	// Test GetRangeUnit
-	if p.GetRangeUnit() != parser.RangeUnitEntries {
-		t.Errorf("GetRangeUnit() = %q, want %q", p.GetRangeUnit(), parser.RangeUnitEntries)
+	if p.GetRangeUnit() != parser.RangeUnitLines {
+		t.Errorf("GetRangeUnit() = %q, want %q", p.GetRangeUnit(), parser.RangeUnitLines)
 	}
 
 	// Test ParseRange with valid range
@@ -289,7 +289,7 @@ func TestIntegrationAllFormats(t *testing.T) {
 			ext:       ".json",
 			content:   "{\n  \"name\": \"John\",\n  \"age\": 30,\n  \"city\": \"NYC\"\n}",
 			parser:    json.NewParser(),
-			rangeUnit: string(parser.RangeUnitEntries),
+			rangeUnit: string(parser.RangeUnitLines),
 		},
 		{
 			name:      "YAML",

@@ -129,3 +129,12 @@ func containsSubstring(s, substr string) bool {
 	}
 	return false
 }
+
+func TestPartialRTFMagic(t *testing.T) {
+	magic := []byte(`{\rtf`)
+	for n := 0; n < len(magic); n++ {
+		if kind := typeFromMagic(magic[:n]); kind != "" {
+			t.Errorf("partial header of length %d detected as %s", n, kind)
+		}
+	}
+}

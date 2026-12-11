@@ -48,8 +48,7 @@ func NewParser() *Parser {
 
 // Parse reads a PPT file and extracts text content from slides.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	limitedReader := io.LimitReader(reader, parser.MaxFileSize)
-	text, err := io.ReadAll(limitedReader)
+	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read ppt: %w", err)
 	}
@@ -63,8 +62,12 @@ func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
 
 // ParseFile implements the parser.Parser interface method for parsing files
 func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
+	result, err := p.ParseWithContext(context.Background(), parser.ParseRequest{File: path})
+	if err != nil {
+		return nil, err
+	}
 	return &parser.DocumentUnit{
-		Text: "ppt file content for " + path,
+		Text: result.Text,
 		Meta: map[string]interface{}{
 			"path": path,
 			"type": "ppt",
@@ -109,6 +112,9 @@ func readPPTContent(path string) ([]byte, error) {
 
 // ParseWithContext implements the parser.Parser interface method for parsing with context
 func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	fileContent, err := readPPTContent(req.File)
 	if err != nil {
 		return parser.ParseResult{}, err
@@ -171,6 +177,9 @@ func (p *Parser) ListUnits(ctx context.Context, req parser.ParseRequest) (int, [
 
 // ParseRange extracts text from a specific slide range in a PPT file.
 func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start, end int) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	// Handle sentinel values BEFORE validation
 	// -1 means "from start" for start, or "to end" for end
 	// These will be normalized by the parser implementations
@@ -250,8 +259,7 @@ func extractTextFromOLE(ole *mscfb.Reader, fileContent []byte) (string, error) {
 		// PPT files typically have streams with specific names
 		if entry.Name == "PowerPoint Document" || entry.Name == "Current User" ||
 			strings.Contains(entry.Name, "Slide") || strings.Contains(entry.Name, "Text") {
-			limitedReader := io.LimitReader(entry, parser.MaxFileSize)
-			content, err := io.ReadAll(limitedReader)
+			content, err := security.ReadAllBounded(entry, parser.MaxFileSize)
 			if err != nil {
 				continue // Skip streams we can't read
 			}
@@ -282,8 +290,7 @@ func extractTextFromOLE(ole *mscfb.Reader, fileContent []byte) (string, error) {
 				continue
 			}
 
-			limitedReader := io.LimitReader(entry, parser.MaxFileSize)
-			content, err := io.ReadAll(limitedReader)
+			content, err := security.ReadAllBounded(entry, parser.MaxFileSize)
 			if err != nil {
 				continue
 			}
@@ -397,8 +404,7 @@ func extractTextFromOLEWithSlides(ole *mscfb.Reader, fileContent []byte) (string
 		// PPT files typically have streams with specific names
 		if entry.Name == "PowerPoint Document" || entry.Name == "Current User" ||
 			strings.Contains(entry.Name, "Slide") || strings.Contains(entry.Name, "Text") {
-			limitedReader := io.LimitReader(entry, parser.MaxFileSize)
-			content, err := io.ReadAll(limitedReader)
+			content, err := security.ReadAllBounded(entry, parser.MaxFileSize)
 			if err != nil {
 				continue // Skip streams we can't read
 			}
@@ -429,8 +435,7 @@ func extractTextFromOLEWithSlides(ole *mscfb.Reader, fileContent []byte) (string
 				continue
 			}
 
-			limitedReader := io.LimitReader(entry, parser.MaxFileSize)
-			content, err := io.ReadAll(limitedReader)
+			content, err := security.ReadAllBounded(entry, parser.MaxFileSize)
 			if err != nil {
 				continue
 			}

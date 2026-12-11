@@ -7,13 +7,23 @@ Official Clip releases are self-contained. You do not need to install an OCR eng
 ### macOS and Linux
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/upendra7470/clip/main/install.sh | sh
+installer=$(mktemp) &&
+curl -fsSL -o "$installer" https://raw.githubusercontent.com/upendra7470/clip/main/install.sh &&
+sh "$installer"
+status=$?
+rm -f "${installer:-}"
+(exit "$status")
 ```
 
 The installer detects the operating system and CPU, downloads the matching binary, and installs it as `~/.local/bin/clip`. Override the destination when needed:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/upendra7470/clip/main/install.sh | CLIP_INSTALL_DIR=/usr/local/bin sh
+installer=$(mktemp) &&
+curl -fsSL -o "$installer" https://raw.githubusercontent.com/upendra7470/clip/main/install.sh &&
+CLIP_INSTALL_DIR=/usr/local/bin sh "$installer"
+status=$?
+rm -f "${installer:-}"
+(exit "$status")
 ```
 
 If `~/.local/bin` is not already on `PATH`, add this line to `~/.zshrc` or `~/.bashrc`:

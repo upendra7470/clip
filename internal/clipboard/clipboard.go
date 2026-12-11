@@ -78,7 +78,11 @@ func ReadImage(ctx context.Context) (ImageEvent, error) {
 	if nativeInitErr != nil {
 		return ImageEvent{}, wrapError("system clipboard unavailable", nativeInitErr)
 	}
-	if sensitive, _ := nativeclipboard.Sensitive(ctx); sensitive {
+	sensitive, err := nativeclipboard.Sensitive(ctx)
+	if err != nil {
+		return ImageEvent{}, wrapError("check clipboard sensitivity", err)
+	}
+	if sensitive {
 		return ImageEvent{Sensitive: true}, nil
 	}
 	data, err := nativeclipboard.Read(ctx, nativeclipboard.FmtImage)
@@ -98,7 +102,11 @@ func ReadSnapshot(ctx context.Context) (Snapshot, error) {
 	if nativeInitErr != nil {
 		return Snapshot{}, wrapError("system clipboard unavailable", nativeInitErr)
 	}
-	if sensitive, _ := nativeclipboard.Sensitive(ctx); sensitive {
+	sensitive, err := nativeclipboard.Sensitive(ctx)
+	if err != nil {
+		return Snapshot{}, wrapError("check clipboard sensitivity", err)
+	}
+	if sensitive {
 		return Snapshot{Sensitive: true}, nil
 	}
 	image, imageErr := nativeclipboard.Read(ctx, nativeclipboard.FmtImage)

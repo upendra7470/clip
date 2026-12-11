@@ -3,7 +3,6 @@ package security
 import (
 	"archive/zip"
 	"fmt"
-	"io"
 )
 
 // ValidateZipFile checks a ZIP entry for security issues before reading.
@@ -31,8 +30,7 @@ func ReadZipFile(zf *zip.File) ([]byte, error) {
 	}
 	defer rc.Close()
 
-	limited := io.LimitReader(rc, MaxZipEntrySize)
-	content, err := io.ReadAll(limited)
+	content, err := ReadAllBounded(rc, MaxZipEntrySize)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read ZIP entry %q: %w", zf.Name, err)
 	}

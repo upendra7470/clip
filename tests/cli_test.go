@@ -1,19 +1,19 @@
 package tests
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestCLIHelpFlag tests the --help flag.
 func TestCLIHelpFlag(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	cmd := exec.Command(clipPath, "--help")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
@@ -34,9 +34,6 @@ func TestCLIHelpFlag(t *testing.T) {
 
 // TestCLIVersionFlag tests the --version flag.
 func TestCLIVersionFlag(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	cmd := exec.Command(clipPath, "--version")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
@@ -54,9 +51,6 @@ func TestCLIVersionFlag(t *testing.T) {
 
 // TestCLIFileResolution tests file resolution with exact path.
 func TestCLIFileResolution(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	// Create a test file
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "test.txt")
@@ -65,25 +59,19 @@ func TestCLIFileResolution(t *testing.T) {
 		t.Fatalf("Failed to create test file: %v", err)
 	}
 
-	cmd := exec.Command(clipPath, testFile)
-	output, err := cmd.CombinedOutput()
+	cmd := exec.Command(clipPath, "--stdout", testFile)
+	output, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("clip failed: %v\nOutput: %s", err, output)
+		t.Fatalf("clip failed: %v", err)
 	}
 
-	// Verify clipboard content by running clip again with --help to see if it worked
-	// Actually, we can't easily verify clipboard in subprocess tests without a test clipboard
-	// For now, just verify the command succeeds
-	if strings.Contains(string(output), "error") {
-		t.Errorf("Unexpected error in output: %s", output)
+	if strings.TrimSpace(string(output)) != testContent {
+		t.Errorf("extracted output = %q, want %q", output, testContent)
 	}
 }
 
 // TestCLIErrorHandling tests error handling for non-existent file.
 func TestCLIErrorHandling(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	cmd := exec.Command(clipPath, "nonexistent.txt")
 	output, err := cmd.CombinedOutput()
 	if err == nil {
@@ -100,9 +88,6 @@ func TestCLIErrorHandling(t *testing.T) {
 
 // TestCLINoFileProvided tests behavior when no file is provided.
 func TestCLINoFileProvided(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	cmd := exec.Command(clipPath)
 	output, err := cmd.CombinedOutput()
 	if err == nil {
@@ -119,9 +104,6 @@ func TestCLINoFileProvided(t *testing.T) {
 
 // TestCLIFilenameWithSpaces tests filename with spaces.
 func TestCLIFilenameWithSpaces(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	// Create a test file with spaces
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "test file.txt")
@@ -130,7 +112,7 @@ func TestCLIFilenameWithSpaces(t *testing.T) {
 		t.Fatalf("Failed to create test file: %v", err)
 	}
 
-	cmd := exec.Command(clipPath, testFile)
+	cmd := exec.Command(clipPath, "--stdout", testFile)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("clip failed with spaced filename: %v\nOutput: %s", err, output)
@@ -139,9 +121,6 @@ func TestCLIFilenameWithSpaces(t *testing.T) {
 
 // TestCLIRangeExtraction tests range extraction.
 func TestCLIRangeExtraction(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	// Create a test file with multiple lines
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "test.txt")
@@ -150,7 +129,7 @@ func TestCLIRangeExtraction(t *testing.T) {
 		t.Fatalf("Failed to create test file: %v", err)
 	}
 
-	cmd := exec.Command(clipPath, testFile, "2-4")
+	cmd := exec.Command(clipPath, "--stdout", testFile, "2-4")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("clip range extraction failed: %v\nOutput: %s", err, output)
@@ -159,9 +138,6 @@ func TestCLIRangeExtraction(t *testing.T) {
 
 // TestCLISmartFilenameResolution tests smart filename resolution.
 func TestCLISmartFilenameResolution(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	// Create a test file
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "TestFile.TXT")
@@ -181,7 +157,7 @@ func TestCLISmartFilenameResolution(t *testing.T) {
 		t.Fatalf("Failed to change dir: %v", err)
 	}
 
-	cmd := exec.Command(clipPath, "testfile.txt")
+	cmd := exec.Command(clipPath, "--stdout", "testfile.txt")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("clip smart resolution failed: %v\nOutput: %s", err, output)
@@ -190,9 +166,6 @@ func TestCLISmartFilenameResolution(t *testing.T) {
 
 // TestCLIFilenameWithSpacesNoQuotes tests filename with spaces without quotes.
 func TestCLIFilenameWithSpacesNoQuotes(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	// Create a test file with spaces
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "test file.txt")
@@ -212,7 +185,7 @@ func TestCLIFilenameWithSpacesNoQuotes(t *testing.T) {
 		t.Fatalf("Failed to change dir: %v", err)
 	}
 
-	cmd := exec.Command(clipPath, "test file.txt")
+	cmd := exec.Command(clipPath, "--stdout", "test file.txt")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("clip failed with spaced filename (no quotes): %v\nOutput: %s", err, output)
@@ -221,9 +194,6 @@ func TestCLIFilenameWithSpacesNoQuotes(t *testing.T) {
 
 // TestCLIRangeExtractionCSV tests range extraction on CSV.
 func TestCLIRangeExtractionCSV(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	// Create a test CSV file
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "test.csv")
@@ -232,7 +202,7 @@ func TestCLIRangeExtractionCSV(t *testing.T) {
 		t.Fatalf("Failed to create test file: %v", err)
 	}
 
-	cmd := exec.Command(clipPath, testFile, "2-3")
+	cmd := exec.Command(clipPath, "--stdout", testFile, "2-3")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("clip CSV range extraction failed: %v\nOutput: %s", err, output)
@@ -241,9 +211,6 @@ func TestCLIRangeExtractionCSV(t *testing.T) {
 
 // TestCLIRangeExtractionMarkdown tests range extraction on Markdown.
 func TestCLIRangeExtractionMarkdown(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	// Create a test Markdown file
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "test.md")
@@ -252,7 +219,7 @@ func TestCLIRangeExtractionMarkdown(t *testing.T) {
 		t.Fatalf("Failed to create test file: %v", err)
 	}
 
-	cmd := exec.Command(clipPath, testFile, "2-3")
+	cmd := exec.Command(clipPath, "--stdout", testFile, "2-3")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("clip Markdown range extraction failed: %v\nOutput: %s", err, output)
@@ -261,9 +228,6 @@ func TestCLIRangeExtractionMarkdown(t *testing.T) {
 
 // TestCLIRangeExtractionJSON tests range extraction on JSON.
 func TestCLIRangeExtractionJSON(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	// Create a test JSON file
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "test.json")
@@ -274,7 +238,7 @@ func TestCLIRangeExtractionJSON(t *testing.T) {
 		t.Fatalf("Failed to create test file: %v", err)
 	}
 
-	cmd := exec.Command(clipPath, testFile, "2-3")
+	cmd := exec.Command(clipPath, "--stdout", testFile, "2-3")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("clip JSON range extraction failed: %v\nOutput: %s", err, output)
@@ -283,9 +247,6 @@ func TestCLIRangeExtractionJSON(t *testing.T) {
 
 // TestCLISingleUnitRange tests single unit range (e.g., "3-3").
 func TestCLISingleUnitRange(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	// Create a test file
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "test.txt")
@@ -294,7 +255,7 @@ func TestCLISingleUnitRange(t *testing.T) {
 		t.Fatalf("Failed to create test file: %v", err)
 	}
 
-	cmd := exec.Command(clipPath, testFile, "3-3")
+	cmd := exec.Command(clipPath, "--stdout", testFile, "3-3")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("clip single unit range failed: %v\nOutput: %s", err, output)
@@ -303,9 +264,6 @@ func TestCLISingleUnitRange(t *testing.T) {
 
 // TestCLIInvalidRange tests invalid range handling.
 func TestCLIInvalidRange(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	// Create a test file
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "test.txt")
@@ -315,87 +273,58 @@ func TestCLIInvalidRange(t *testing.T) {
 	}
 
 	// Test invalid range format
-	cmd := exec.Command(clipPath, testFile, "invalid")
+	cmd := exec.Command(clipPath, "--stdout", testFile, "invalid")
 	_, err := cmd.CombinedOutput()
 	if err == nil {
 		t.Error("Expected error for invalid range, got success")
 	}
 
 	// Test out of bounds range
-	cmd = exec.Command(clipPath, testFile, "5-10")
+	cmd = exec.Command(clipPath, "--stdout", testFile, "5-10")
 	_, err = cmd.CombinedOutput()
 	if err == nil {
 		t.Error("Expected error for out of bounds range, got success")
 	}
 }
 
-// BuildCLIBinary builds the CLI binary in a temporary directory and returns its absolute path.
-// This function is designed for use in tests and ensures the binary is built for the current
-// platform/architecture with executable permissions.
-func BuildCLIBinary(t *testing.T) string {
-	t.Helper()
+var clipPath string
 
-	// Create a temporary directory for the binary
-	tmpDir := t.TempDir()
-	binaryName := "clip"
+func TestMain(m *testing.M) {
+	os.Exit(runCLIIntegrationTests(m))
+}
+
+func runCLIIntegrationTests(m *testing.M) int {
+	dir, err := os.MkdirTemp("", "clip-integration-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer os.RemoveAll(dir)
+
+	name := "clip"
 	if runtime.GOOS == "windows" {
-		// Windows requires the .exe extension to execute the binary
-		binaryName += ".exe"
+		name += ".exe"
 	}
-	clipPath := filepath.Join(tmpDir, binaryName)
-
-	// Get the module root directory (where go.mod is)
-	_, filename, _, _ := runtime.Caller(0)
-	testDir := filepath.Dir(filename)
-	moduleRoot := filepath.Dir(testDir)
-	cmdDir := filepath.Join(moduleRoot, "cmd", "clip")
-
-	// Build the binary for the current platform/architecture
-	var buildEnv []string
-	buildEnv = append(buildEnv, os.Environ()...)
-	buildEnv = append(buildEnv, "CGO_ENABLED=0")
-
-	// Set GOOS and GOARCH to match the current platform
-	goos := runtime.GOOS
-	goarch := runtime.GOARCH
-	buildEnv = append(buildEnv, "GOOS="+goos, "GOARCH="+goarch)
-
-	cmd := exec.Command("go", "build", "-o", clipPath, ".")
-	cmd.Dir = cmdDir
-	cmd.Env = buildEnv
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("Failed to build clip binary: %v\nOutput: %s", err, output)
+	clipPath = filepath.Join(dir, name)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	goBin := filepath.Join(runtime.GOROOT(), "bin", "go")
+	if runtime.GOOS == "windows" {
+		goBin += ".exe"
 	}
-
-	// Verify the binary exists and is executable
-	info, err := os.Stat(clipPath)
-	if err != nil {
-		t.Fatalf("Built binary not found: %v", err)
+	cmd := exec.CommandContext(ctx, goBin, "build", "-o", clipPath, "../cmd/clip")
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS="+runtime.GOOS, "GOARCH="+runtime.GOARCH)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "Build Clip for integration tests: %v\n%s", err, output)
+		return 1
 	}
-	if info.Mode()&0111 == 0 {
-		// Make executable if not already
-		if err := os.Chmod(clipPath, 0755); err != nil {
-			t.Fatalf("Failed to make binary executable: %v", err)
-		}
-	}
-
-	// Resolve and return the absolute path to the built binary
-	absPath, err := filepath.Abs(clipPath)
-	if err != nil {
-		t.Fatalf("Failed to resolve absolute path: %v", err)
-	}
-
-	return absPath
+	return m.Run()
 }
 
 // TestCLIBinaryBuiltInTempDir tests that the CLI binary is built in a temporary directory.
 func TestCLIBinaryBuiltInTempDir(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	// Verify the binary is in a temporary directory
-	if !strings.Contains(clipPath, "Temp") && !strings.Contains(clipPath, "temp") {
+	if !strings.HasPrefix(filepath.Base(filepath.Dir(clipPath)), "clip-integration-") {
 		t.Errorf("Binary not built in temporary directory: %s", clipPath)
 	}
 
@@ -407,9 +336,6 @@ func TestCLIBinaryBuiltInTempDir(t *testing.T) {
 
 // TestCLIWorksWithoutClipDirectory tests that the CLI works when no ./clip directory exists.
 func TestCLIWorksWithoutClipDirectory(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	// Create a temporary directory without a ./clip subdirectory
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "test.txt")
@@ -436,7 +362,7 @@ func TestCLIWorksWithoutClipDirectory(t *testing.T) {
 	}
 
 	// Run the CLI command
-	cmd := exec.Command(clipPath, testFile)
+	cmd := exec.Command(clipPath, "--stdout", testFile)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("clip failed: %v\nOutput: %s", err, output)
@@ -445,9 +371,6 @@ func TestCLIWorksWithoutClipDirectory(t *testing.T) {
 
 // TestCLIMultipleInvocationsNoFlagRedefinition tests that multiple calls to the CLI entry point do not cause flag redefinition.
 func TestCLIMultipleInvocationsNoFlagRedefinition(t *testing.T) {
-	clipPath := BuildCLIBinary(t)
-	defer os.Remove(clipPath)
-
 	// Create a test file
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "test.txt")
@@ -458,7 +381,7 @@ func TestCLIMultipleInvocationsNoFlagRedefinition(t *testing.T) {
 
 	// Run the CLI command multiple times
 	for i := 0; i < 3; i++ {
-		cmd := exec.Command(clipPath, testFile)
+		cmd := exec.Command(clipPath, "--stdout", testFile)
 		output, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("clip failed on invocation %d: %v\nOutput: %s", i+1, err, output)

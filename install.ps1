@@ -7,6 +7,7 @@ if ($arch -ne "x64") {
 }
 
 $installDir = if ($env:CLIP_INSTALL_DIR) { $env:CLIP_INSTALL_DIR } else { Join-Path $HOME ".local\bin" }
+$installDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($installDir)
 $destination = Join-Path $installDir "clip-ocr.exe"
 $asset = "clip_windows_amd64.exe"
 $releaseUrl = "https://github.com/upendra7470/clip/releases/latest/download"
@@ -34,7 +35,37 @@ try {
     if ($actual -ne $expected) {
         throw "Checksum verification failed for $asset; installation aborted."
     }
-    Move-Item -Force -LiteralPath $tempBinary -Destination $destination
+    $stagedVersion = & $tempBinary --version
+    if ($LASTEXITCODE -ne 0 -or $stagedVersion -notmatch '^clip v[0-9]') {
+        throw "The staged Clip executable could not report its version."
+    }
+    $backup = Join-Path $installDir ".clip-backup-$nonce.exe"
+    $hadExisting = Test-Path -LiteralPath $destination
+    if ($hadExisting) {
+        $item = Get-Item -LiteralPath $destination -Force
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "The install destination must be a regular executable: $destination"
+        }
+        [IO.File]::Replace($tempBinary, $destination, $backup)
+    } else {
+        [IO.File]::Move($tempBinary, $destination)
+    }
+    try {
+        $installedVersion = & $destination --version
+        if ($LASTEXITCODE -ne 0 -or $installedVersion -notmatch '^clip v[0-9]') {
+            throw "The installed Clip executable could not report its version."
+        }
+    } catch {
+        if ($hadExisting) {
+            [IO.File]::Replace($backup, $destination, $null)
+        } else {
+            Remove-Item -LiteralPath $destination
+        }
+        throw
+    }
+    if ($hadExisting) {
+        Remove-Item -LiteralPath $backup
+    }
 }
 finally {
     Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath $tempBinary, $tempChecksums
@@ -48,9 +79,5 @@ if ($parts -notcontains $installDir) {
     $env:Path = "$env:Path;$installDir"
 }
 
-$installedVersion = & $destination --version
-if ($LASTEXITCODE -ne 0 -or $installedVersion -notmatch '^clip v[0-9]') {
-    throw "The downloaded Clip executable could not report its version. Installed path: $destination"
-}
 Write-Host "Installed $installedVersion at $destination"
 Write-Host "Open a new terminal window and run: clip-ocr --ocr-status"

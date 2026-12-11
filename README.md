@@ -13,7 +13,12 @@ The installers download the latest published release and verify its SHA-256 chec
 **macOS or Linux** · Intel/AMD x64 and ARM64
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/upendra7470/clip/main/install.sh | sh
+installer=$(mktemp) &&
+curl -fsSL -o "$installer" https://raw.githubusercontent.com/upendra7470/clip/main/install.sh &&
+sh "$installer"
+status=$?
+rm -f "${installer:-}"
+(exit "$status")
 ```
 
 Run `clip --version` to verify the installation. If your shell cannot find the command, use `"$HOME/.local/bin/clip" --version`.
@@ -67,7 +72,7 @@ Ranges follow the input format. For a presentation, `clip "Q4 review.pptx" 3-5` 
 | Presentations | PPT, PPTX | Slides |
 | Spreadsheets | CSV, XLSX, ODS | Rows |
 | Text and markup | TXT, Markdown, HTML | Lines or sections |
-| Structured data | JSON, XML, YAML | Entries or values |
+| Structured data | JSON, XML, YAML | JSON lines, XML/YAML entries or values |
 | Images | PNG, JPEG, GIF, BMP, TIFF, WebP | Whole image |
 
 The bundled OCR model reads printed Latin-script text. When the first OCR pass on an image or scanned page scores poorly, Clip tries extra preprocessing and keeps a result that improves the score without discarding most of the recognized text. Review warnings go to standard error. For scanned PDFs, recognition quality depends on the resolution and legibility of the original scan.
