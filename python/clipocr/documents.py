@@ -33,6 +33,27 @@ def read_bounded(stream, limit=MAX_FILE):
     return data
 
 
+class TextBudget:
+    """Collect extracted units while enforcing a cumulative UTF-8 size limit."""
+
+    def __init__(self, limit=None):
+        self.limit = limit
+        self.used = 0
+        self.units = []
+
+    def append(self, text, repeat=1):
+        if self.limit is not None:
+            self.used += len(text.encode("utf-8")) * repeat
+            if self.used > self.limit:
+                raise ValueError("Extracted text exceeds the conversion limit.")
+        self.units.extend([text] * repeat)
+
+    def collect(self, units):
+        for unit in units:
+            self.append(unit)
+        return self.units
+
+
 def validate_file(path):
     if not path.is_file():
         raise ValueError(f"not a regular file: {path}")
@@ -74,11 +95,11 @@ def _attr(element, local, default=""):
     return next((value for key, value in element.attrib.items() if key.rsplit("}", 1)[-1] == local), default)
 
 
-def _odf(path, tables):
+def _odf(path, tables, budget):
     root = _xml_member(path, "content.xml")
     if not tables:
-        return ["".join(element.itertext()) for element in root.iter() if _tag(element, "p")]
-    rows = []
+        return budget.collect("".join(element.itertext()) for element in root.iter() if _tag(element, "p"))
+    rows = budget.units
     for row in root.iter():
         if not _tag(row, "table-row"):
             continue
@@ -97,7 +118,7 @@ def _odf(path, tables):
             repeat = int(_attr(row, "number-rows-repeated", "1"))
             if repeat < 1 or len(rows) + repeat > MAX_UNITS:
                 raise ValueError("spreadsheet exceeds the supported row count")
-            rows.extend(["\t".join(fields)] * repeat)
+            budget.append("\t".join(fields), repeat)
     return rows
 
 
@@ -195,7 +216,7 @@ def _text_units(path, suffix):
     return [json.dumps(item, ensure_ascii=False, indent=2) for item in entries]
 
 
-def _pdf_units(path, spec, layout, enhance, inspect, language):
+def _pdf_units(path, spec, layout, enhance, inspect, language, budget):
     from pypdf import PdfReader
 
     with path.open("rb") as stream:
@@ -206,7 +227,6 @@ def _pdf_units(path, spec, layout, enhance, inspect, language):
         if inspect:
             return [f"Page {index + 1}" for index in sections]
         mode = "plain" if layout == "plain" else "layout"
-        result = []
         for index in sections:
             text = pdf.pages[index].extract_text(extraction_mode=mode).strip()
             if not text:
@@ -228,18 +248,19 @@ def _pdf_units(path, spec, layout, enhance, inspect, language):
                     finally:
                         page.close()
                 text = recognize(image, layout=layout, enhance=enhance, language=language)
-            result.append(text)
-        return result
+            budget.append(text)
+        return budget.units
 
 
-def extract(path, spec=None, *, layout="auto", enhance=False, inspect=False, language="auto"):
+def extract(path, spec=None, *, layout="auto", enhance=False, inspect=False, language="auto", max_text=None):
     path = Path(path)
     validate_file(path)
     suffix = path.suffix.lower()
     if suffix not in SUPPORTED:
         raise ValueError(f"unsupported file type: {suffix or path.name}")
+    budget = TextBudget(max_text)
     if suffix == ".pdf":
-        return _pdf_units(path, spec, layout, enhance, inspect, language)
+        return _pdf_units(path, spec, layout, enhance, inspect, language, budget)
     if suffix in IMAGES:
         if spec:
             selected_indices(1, spec)
@@ -250,38 +271,38 @@ def extract(path, spec=None, *, layout="auto", enhance=False, inspect=False, lan
 
         with Image.open(path) as image:
             check_image(image)
-            return [recognize(image, layout=layout, enhance=enhance, language=language)]
+            return budget.collect([recognize(image, layout=layout, enhance=enhance, language=language)])
     if suffix == ".docx":
         from docx import Document
         from docx.text.paragraph import Paragraph
 
         parts = Document(path).iter_inner_content()
-        units = [part.text if isinstance(part, Paragraph) else "\n".join("\t".join(cell.text for cell in row.cells) for row in part.rows) for part in parts]
+        units = budget.collect(part.text if isinstance(part, Paragraph) else "\n".join("\t".join(cell.text for cell in row.cells) for row in part.rows) for part in parts)
     elif suffix == ".pptx":
         from pptx import Presentation
 
-        units = ["\n".join(shape.text for shape in slide.shapes if shape.has_text_frame) for slide in Presentation(str(path)).slides]
+        units = budget.collect("\n".join(shape.text for shape in slide.shapes if shape.has_text_frame) for slide in Presentation(str(path)).slides)
     elif suffix == ".ppt":
-        units = _legacy_slides(path)
+        units = budget.collect(_legacy_slides(path))
     elif suffix == ".xlsx":
         from openpyxl import load_workbook
 
         book = load_workbook(path, read_only=True, data_only=True, keep_links=False)
         try:
-            units = []
+            units = budget.units
             for sheet in book.worksheets:
                 if sheet.max_column and sheet.max_column > 16384:
                     raise ValueError("spreadsheet exceeds the supported column count")
                 for row in sheet.iter_rows(values_only=True):
                     if len(units) >= MAX_UNITS:
                         raise ValueError("spreadsheet exceeds the supported row count")
-                    units.append("\t".join("" if value is None else str(value) for value in row).rstrip("\t"))
+                    budget.append("\t".join("" if value is None else str(value) for value in row).rstrip("\t"))
         finally:
             book.close()
     elif suffix in {".ods", ".odt"}:
-        units = _odf(path, tables=suffix == ".ods")
+        units = _odf(path, tables=suffix == ".ods", budget=budget)
     else:
-        units = _text_units(path, suffix)
+        units = budget.collect(_text_units(path, suffix))
     if len(units) > MAX_UNITS:
         raise ValueError("document contains too many units")
     indices = selected_indices(len(units), spec)
