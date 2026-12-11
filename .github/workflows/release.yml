@@ -11,6 +11,9 @@ permissions:
 jobs:
   security:
     name: Security gate
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Clip
@@ -26,6 +29,23 @@ jobs:
           [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           git fetch origin refs/heads/main:refs/remotes/origin/main
           git merge-base --is-ancestor HEAD refs/remotes/origin/main
+
+      - name: Require successful cross-platform checks on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          commit=$(git rev-parse HEAD)
+          for workflow in ci.yml conversion.yml; do
+            conclusion=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" \
+              -f head_sha="$commit" -f branch=main -f event=push -F per_page=1 \
+              --jq '.workflow_runs[0].conclusion // "pending or missing"')
+            if [ "$conclusion" != success ]; then
+              echo "::error::$workflow for $commit is $conclusion. Rerun the release after both main workflows pass."
+              exit 1
+            fi
+          done
 
       - name: Setup Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5

@@ -195,7 +195,7 @@ def _text_units(path, suffix):
     return [json.dumps(item, ensure_ascii=False, indent=2) for item in entries]
 
 
-def _pdf_units(path, spec, layout, enhance, inspect):
+def _pdf_units(path, spec, layout, enhance, inspect, language):
     from pypdf import PdfReader
 
     with path.open("rb") as stream:
@@ -227,19 +227,19 @@ def _pdf_units(path, spec, layout, enhance, inspect):
                             bitmap.close()
                     finally:
                         page.close()
-                text = recognize(image, layout=layout, enhance=enhance)
+                text = recognize(image, layout=layout, enhance=enhance, language=language)
             result.append(text)
         return result
 
 
-def extract(path, spec=None, *, layout="auto", enhance=False, inspect=False):
+def extract(path, spec=None, *, layout="auto", enhance=False, inspect=False, language="auto"):
     path = Path(path)
     validate_file(path)
     suffix = path.suffix.lower()
     if suffix not in SUPPORTED:
         raise ValueError(f"unsupported file type: {suffix or path.name}")
     if suffix == ".pdf":
-        return _pdf_units(path, spec, layout, enhance, inspect)
+        return _pdf_units(path, spec, layout, enhance, inspect, language)
     if suffix in IMAGES:
         if spec:
             selected_indices(1, spec)
@@ -250,7 +250,7 @@ def extract(path, spec=None, *, layout="auto", enhance=False, inspect=False):
 
         with Image.open(path) as image:
             check_image(image)
-            return [recognize(image, layout=layout, enhance=enhance)]
+            return [recognize(image, layout=layout, enhance=enhance, language=language)]
     if suffix == ".docx":
         from docx import Document
         from docx.text.paragraph import Paragraph

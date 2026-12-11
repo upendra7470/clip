@@ -35,6 +35,13 @@ try {
     if ($actual -ne $expected) {
         throw "Checksum verification failed for $asset; installation aborted."
     }
+    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+        throw "Install a current GitHub CLI and run gh auth login before installing Clip."
+    }
+    & gh attestation verify $tempBinary --repo upendra7470/clip --signer-workflow upendra7470/clip/.github/workflows/release.yml
+    if ($LASTEXITCODE -ne 0) {
+        throw "Clip provenance verification failed."
+    }
     $stagedVersion = & $tempBinary --version
     if ($LASTEXITCODE -ne 0 -or $stagedVersion -notmatch '^clip v[0-9]') {
         throw "The staged Clip executable could not report its version."

@@ -14,11 +14,14 @@ concurrency:
 
 permissions:
   contents: read
+  attestations: read
 
 jobs:
   test:
     name: Build and Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ github.token }}
     strategy:
       fail-fast: false
       matrix:
@@ -55,7 +58,7 @@ jobs:
           GOARCH: arm64
         run: go build ./...
 
-      - name: Smoke test checksum-verifying installer (macOS/Linux)
+      - name: Smoke test provenance-verifying installer (macOS/Linux)
         if: runner.os != 'Windows'
         shell: bash
         run: |

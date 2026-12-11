@@ -121,7 +121,7 @@ def _from_options(args, file):
         raise ValueError("--image requires a supported image")
     if args.pdf and suffix != ".pdf":
         raise ValueError("--pdf requires a PDF")
-    return "\n".join(documents.extract(file, args.range, layout=args.layout, enhance=args.enhance, inspect=args.inspect))
+    return "\n".join(documents.extract(file, args.range, layout=args.layout, enhance=args.enhance, inspect=args.inspect, language=args.lang))
 
 
 def _deliver(args, output, inputs):
@@ -265,7 +265,7 @@ def run(args):
                 files = [Path(value)]
                 names = [str(files[0])]
             else:
-                text = recognize(value, layout=args.layout, enhance=args.enhance) if kind == "image" else value
+                text = recognize(value, layout=args.layout, enhance=args.enhance, language=args.lang) if kind == "image" else value
                 _deliver(args, reports.format_documents([("screen" if args.screen else "clipboard", text)], args.format, args.chunks), [])
                 return 0
         elif args.source.startswith("https://"):

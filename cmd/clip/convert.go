@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
+	"time"
 )
 
 // Conversion uses the Python document engines. Keeping the existing Go binary
@@ -25,25 +29,35 @@ func runConversion(args []string, stdout, stderr io.Writer) int {
 
 func executeConversion(args []string, stdout, stderr io.Writer) int {
 	var command *exec.Cmd
-	if python := os.Getenv("CLIP_PYTHON"); python != "" {
-		command = exec.Command(python, append([]string{"-m", "clipocr"}, args...)...)
-	} else if launcher, err := exec.LookPath("clip-python"); err == nil {
-		command = exec.Command(launcher, args...)
+	if explicit := os.Getenv("CLIP_PYTHON"); explicit != "" {
+		command = conversionCommand(explicit, nil, args)
+		if command == nil {
+			fmt.Fprintln(stderr, "CLIP_PYTHON must point to Python 3.11–3.13 with clip-ocr-python 0.2 or newer in the 0.x series installed.")
+			return 1
+		}
 	} else {
+		if launcher, err := exec.LookPath("clip-python"); err == nil {
+			if resolved, err := filepath.EvalSymlinks(launcher); err == nil {
+				name := "python"
+				if runtime.GOOS == "windows" {
+					name += ".exe"
+				}
+				command = conversionCommand(filepath.Join(filepath.Dir(resolved), name), nil, args)
+			}
+		}
 		for _, name := range []string{"python3", "python", "py"} {
+			if command != nil {
+				break
+			}
 			path, err := exec.LookPath(name)
 			if err != nil {
 				continue
 			}
-			prefix := []string{}
+			var prefix []string
 			if name == "py" {
-				prefix = append(prefix, "-3")
+				prefix = []string{"-3"}
 			}
-			probe := exec.Command(path, append(prefix, "-c", "from clipocr.convert import convert")...)
-			if probe.Run() == nil {
-				command = exec.Command(path, append(append(prefix, "-m", "clipocr"), args...)...)
-				break
-			}
+			command = conversionCommand(path, prefix, args)
 		}
 	}
 	if command == nil {
@@ -60,4 +74,20 @@ func executeConversion(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+func conversionCommand(path string, prefix, args []string) *exec.Cmd {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	const probe = `import sys
+from importlib.metadata import version
+from packaging.version import Version
+if not (3, 11) <= sys.version_info[:2] < (3, 14): raise SystemExit(1)
+if not Version("0.2") <= Version(version("clip-ocr-python")) < Version("1"): raise SystemExit(1)
+import clipocr.convert
+`
+	if err := exec.CommandContext(ctx, path, append(prefix, "-c", probe)...).Run(); err != nil {
+		return nil
+	}
+	return exec.Command(path, append(append(prefix, "-m", "clipocr"), args...)...)
 }

@@ -1,5 +1,7 @@
 # Installing Clip
 
+The shell and PowerShell installers verify GitHub build provenance before installing. Install a current [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login` before running either script.
+
 Official Clip releases are self-contained. You do not need to install an OCR engine, PDF renderer, language runtime, package manager, or clipboard utility.
 
 ## One-command install

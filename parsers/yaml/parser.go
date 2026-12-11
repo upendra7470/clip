@@ -47,16 +47,7 @@ func NewParser() *Parser {
 
 // Parse reads a YAML file and extracts readable text representation.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read yaml: %w", err)
-	}
-	return &parser.DocumentUnit{
-		Text: string(text),
-		Meta: map[string]interface{}{
-			"type": "yaml",
-		},
-	}, nil
+	return parser.ParseReader(reader, ".yaml", p.ParseFile)
 }
 
 // ParseFile implements the parser.Parser interface method for parsing files
@@ -76,7 +67,7 @@ func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
 
 // ParseDirectory implements the parser.Parser interface method for parsing directories
 func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) {
-	return nil, fmt.Errorf("not implemented")
+	return parser.ParseDirectoryWith(dirPath, p.ParseFile, ".yaml", ".yml")
 }
 
 // ParseWithContext implements the parser.Parser interface method for parsing with context

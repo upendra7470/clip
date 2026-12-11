@@ -53,16 +53,7 @@ func NewParser() *Parser {
 // PPTX files are ZIP archives containing XML files.
 // This parser extracts text from ppt/slides/slide*.xml <a:t> nodes.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read pptx: %w", err)
-	}
-	return &parser.DocumentUnit{
-		Text: string(text),
-		Meta: map[string]interface{}{
-			"type": "pptx",
-		},
-	}, nil
+	return parser.ParseReader(reader, ".pptx", p.ParseFile)
 }
 
 // ParseFile implements the parser.Parser interface method for parsing files
@@ -82,7 +73,7 @@ func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
 
 // ParseDirectory implements the parser.Parser interface method for parsing directories
 func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) {
-	return nil, fmt.Errorf("not implemented")
+	return parser.ParseDirectoryWith(dirPath, p.ParseFile, ".pptx")
 }
 
 // openPPTXSlides indexes slide entries without decompressing them. Callers

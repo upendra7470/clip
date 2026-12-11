@@ -48,16 +48,7 @@ func NewParser() *Parser {
 
 // Parse extracts plain text from an RTF file, ignoring formatting and control words.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read rtf: %w", err)
-	}
-	return &parser.DocumentUnit{
-		Text: string(text),
-		Meta: map[string]interface{}{
-			"type": "rtf",
-		},
-	}, nil
+	return parser.ParseReader(reader, ".rtf", p.ParseFile)
 }
 
 // ParseFile implements the parser.Parser interface method for parsing files
@@ -77,7 +68,7 @@ func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
 
 // ParseDirectory implements the parser.Parser interface method for parsing directories
 func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) {
-	return nil, fmt.Errorf("not implemented")
+	return parser.ParseDirectoryWith(dirPath, p.ParseFile, ".rtf")
 }
 
 // readRTFContent reads an RTF file and validates its basic structure.
