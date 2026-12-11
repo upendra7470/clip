@@ -14,10 +14,19 @@ const MaxInputFileSize = 50 * 1024 * 1024 // 50 MiB
 var ErrFileTooLarge = fmt.Errorf("file exceeds maximum allowed size of %d bytes", MaxInputFileSize)
 
 // ReadFileBounded reads a file with a size limit.
-// It checks the file size before reading to prevent excessive memory usage.
+// Symlinks to regular files are allowed. Devices, pipes, sockets and directories
+// are rejected before opening, and the opened handle is checked again.
 func ReadFileBounded(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("input is not a regular file: %s", path)
+	}
+
 	// #nosec G304 -- this bounded reader is specifically for user-selected local files.
-	file, err := os.Open(path)
+	file, err := openInputFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -28,16 +37,15 @@ func ReadFileBounded(path string) ([]byte, error) {
 		return nil, err
 	}
 
+	if !fileInfo.Mode().IsRegular() || !os.SameFile(info, fileInfo) {
+		return nil, fmt.Errorf("input changed while opening: %s", path)
+	}
+
 	if fileInfo.Size() > MaxInputFileSize {
 		return nil, fmt.Errorf("%w: %d bytes", ErrFileTooLarge, fileInfo.Size())
 	}
 
-	content, err := io.ReadAll(file)
-	if err != nil {
-		return nil, err
-	}
-
-	return content, nil
+	return ReadAllBounded(file, MaxInputFileSize)
 }
 
 // ReadAllBounded reads from a reader with a hard size limit.
@@ -50,7 +58,7 @@ func ReadAllBounded(r io.Reader, limit int64) ([]byte, error) {
 		return nil, err
 	}
 	if int64(len(content)) > limit {
-		return nil, fmt.Errorf("content exceeds maximum allowed size of %d bytes", limit)
+		return nil, fmt.Errorf("%w (reader limit: %d bytes)", ErrFileTooLarge, limit)
 	}
 	return content, nil
 }

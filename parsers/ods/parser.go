@@ -2,11 +2,14 @@ package ods
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/upendra7470/clip/internal/filetype"
@@ -47,8 +50,7 @@ func NewParser() *Parser {
 
 // Parse reads an ODS file and extracts readable text representation.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	limitedReader := io.LimitReader(reader, parser.MaxFileSize)
-	text, err := io.ReadAll(limitedReader)
+	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read ods: %w", err)
 	}
@@ -62,8 +64,12 @@ func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
 
 // ParseFile implements the parser.Parser interface method for parsing files
 func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
+	result, err := p.ParseWithContext(context.Background(), parser.ParseRequest{File: path})
+	if err != nil {
+		return nil, err
+	}
 	return &parser.DocumentUnit{
-		Text: "ods file content for " + path,
+		Text: result.Text,
 		Meta: map[string]interface{}{
 			"path": path,
 			"type": filetype.FileTypeODS,
@@ -78,7 +84,10 @@ func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) 
 
 // ParseWithContext implements the parser.Parser interface method for parsing with context
 func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) (parser.ParseResult, error) {
-	lines, err := readODSLines(req.File)
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
+	lines, err := readODSLines(ctx, req.File)
 	if err != nil {
 		return parser.ParseResult{}, err
 	}
@@ -111,7 +120,7 @@ func (p *Parser) GetRangeUnit() parser.RangeUnit {
 
 // ListUnits implements the parser.DocumentLister interface for ODS files.
 func (p *Parser) ListUnits(ctx context.Context, req parser.ParseRequest) (int, []string, error) {
-	rows, err := readODSLines(req.File)
+	rows, err := readODSLines(ctx, req.File)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -120,6 +129,9 @@ func (p *Parser) ListUnits(ctx context.Context, req parser.ParseRequest) (int, [
 
 // ParseRange extracts text from a specific row range in an ODS file.
 func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start, end int) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	// Handle sentinel values BEFORE validation
 	// -1 means "from start" for start, or "to end" for end
 	// These will be normalized by the parser implementations
@@ -131,7 +143,7 @@ func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start,
 		return parser.ParseResult{}, wrapError(fmt.Sprintf("invalid row range: start row must not be greater than end row (got %d-%d)", start, end), nil)
 	}
 
-	lines, err := readODSLines(req.File)
+	lines, err := readODSLines(ctx, req.File)
 	if err != nil {
 		return parser.ParseResult{}, err
 	}
@@ -166,9 +178,9 @@ func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start,
 
 // readODSLines opens an ODS file and returns row strings.
 // ODS files are ZIP archives containing content.xml; anything else is rejected as invalid.
-func readODSLines(path string) ([]string, error) {
+func readODSLines(ctx context.Context, path string) ([]string, error) {
 	// #nosec G304 -- Clip intentionally opens the local document path selected by the user.
-	file, err := os.Open(path)
+	fileData, err := security.ReadFileBounded(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, wrapError(fmt.Sprintf("file %s does not exist", path), err)
@@ -178,14 +190,8 @@ func readODSLines(path string) ([]string, error) {
 		}
 		return nil, wrapError(fmt.Sprintf("error opening file %s: %v", path, err), err)
 	}
-	defer file.Close()
 
-	fileInfo, err := file.Stat()
-	if err != nil {
-		return nil, wrapError("failed to get ODS file info", err)
-	}
-
-	zipReader, zipErr := zip.NewReader(file, fileInfo.Size())
+	zipReader, zipErr := zip.NewReader(bytes.NewReader(fileData), int64(len(fileData)))
 	if zipErr != nil {
 		return nil, wrapError(fmt.Sprintf("invalid ODS file: %s is not a valid ZIP archive", path), zipErr)
 	}
@@ -200,7 +206,7 @@ func readODSLines(path string) ([]string, error) {
 		if zf.Name == "content.xml" {
 			data, err := security.ReadZipFile(zf)
 			if err != nil {
-				continue
+				return nil, err
 			}
 			contentXML = string(data)
 			break
@@ -211,61 +217,107 @@ func readODSLines(path string) ([]string, error) {
 		return nil, wrapError(fmt.Sprintf("invalid ODS file: %s contains no content.xml", path), nil)
 	}
 
-	return extractODSRows(contentXML), nil
+	return extractODSRows(ctx, contentXML)
 }
 
-// extractODSRows parses ODS content.xml text into rows by string scanning.
-func extractODSRows(xmlContent string) []string {
-	var rows []string
-	content := xmlContent
+const odsTableNamespace = "urn:oasis:names:tc:opendocument:xmlns:table:1.0"
 
+func odsRepeat(element xml.StartElement, name string, max int) (int, error) {
+	for _, attribute := range element.Attr {
+		if attribute.Name.Space == odsTableNamespace && attribute.Name.Local == name {
+			n, err := strconv.Atoi(attribute.Value)
+			if err != nil || n < 1 || n > max {
+				return 0, fmt.Errorf("invalid or excessive ODS repetition: %q", attribute.Value)
+			}
+			return n, nil
+		}
+	}
+	return 1, nil
+}
+
+func extractODSRows(ctx context.Context, content string) ([]string, error) {
+	decoder := xml.NewDecoder(strings.NewReader(content))
+	const textNS = "urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+	const maxRows, maxColumns = 1_048_576, 16_384
+	var rows, cells []string
+	var cell strings.Builder
+	var inRow, inCell, inParagraph bool
+	rowRepeat, cellRepeat, outputSize, rowSize := 0, 0, 0, 0
 	for {
-		rs := strings.Index(content, "<table:table-row")
-		if rs == -1 {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		token, err := decoder.Token()
+		if err == io.EOF {
 			break
 		}
-		re := strings.Index(content[rs:], "</table:table-row>")
-		if re == -1 {
-			break
+		if err != nil {
+			return nil, err
 		}
-		re += rs + len("</table:table-row>")
-		rowXML := content[rs:re]
-		content = content[re:]
-
-		var cells []string
-		cellContent := rowXML
-		for {
-			cs := strings.Index(cellContent, "<table:table-cell")
-			if cs == -1 {
-				break
+		switch item := token.(type) {
+		case xml.StartElement:
+			switch item.Name {
+			case xml.Name{Space: odsTableNamespace, Local: "table-row"}:
+				if inRow {
+					return nil, fmt.Errorf("nested ODS row")
+				}
+				rowRepeat, err = odsRepeat(item, "number-rows-repeated", maxRows)
+				inRow, cells, rowSize = true, nil, 0
+			case xml.Name{Space: odsTableNamespace, Local: "table-cell"},
+				xml.Name{Space: odsTableNamespace, Local: "covered-table-cell"}:
+				if !inRow || inCell {
+					return nil, fmt.Errorf("invalid ODS cell placement")
+				}
+				cellRepeat, err = odsRepeat(item, "number-columns-repeated", maxColumns)
+				cell.Reset()
+				inCell = true
+			case xml.Name{Space: textNS, Local: "p"}:
+				if inCell {
+					if cell.Len() > 0 {
+						cell.WriteByte('\n')
+					}
+					inParagraph = true
+				}
 			}
-			ce := strings.Index(cellContent[cs:], "</table:table-cell>")
-			if ce == -1 {
-				break
+			if err != nil {
+				return nil, err
 			}
-			ce += cs + len("</table:table-cell>")
-			cellXML := cellContent[cs:ce]
-			cellContent = cellContent[ce:]
-
-			ps := strings.Index(cellXML, "<text:p>")
-			pe := strings.Index(cellXML, "</text:p>")
-			if ps != -1 && pe != -1 {
-				cells = append(cells, cellXML[ps+len("<text:p>"):pe])
-			} else {
-				cells = append(cells, "")
+		case xml.CharData:
+			if inParagraph {
+				cell.Write(item)
+			}
+		case xml.EndElement:
+			switch item.Name {
+			case xml.Name{Space: textNS, Local: "p"}:
+				inParagraph = false
+			case xml.Name{Space: odsTableNamespace, Local: "table-cell"},
+				xml.Name{Space: odsTableNamespace, Local: "covered-table-cell"}:
+				if len(cells)+cellRepeat > maxColumns || cell.Len()+2 > (parser.MaxFileSize-rowSize)/cellRepeat {
+					return nil, fmt.Errorf("expanded ODS row exceeds limits")
+				}
+				rowSize += (cell.Len() + 2) * cellRepeat
+				value := cell.String()
+				for i := 0; i < cellRepeat; i++ {
+					cells = append(cells, value)
+				}
+				inCell = false
+			case xml.Name{Space: odsTableNamespace, Local: "table-row"}:
+				row := strings.Join(cells, ", ")
+				if len(rows)+rowRepeat > maxRows || len(row)+1 > (parser.MaxFileSize-outputSize)/rowRepeat {
+					return nil, fmt.Errorf("expanded ODS content exceeds limits")
+				}
+				outputSize += (len(row) + 1) * rowRepeat
+				for i := 0; i < rowRepeat; i++ {
+					rows = append(rows, row)
+				}
+				inRow = false
 			}
 		}
-
-		if len(cells) == 0 {
-			cells = []string{""}
-		}
-		rows = append(rows, strings.Join(cells, ", "))
 	}
-
 	if len(rows) == 0 {
-		return []string{""}
+		return nil, fmt.Errorf("ODS document contains no rows")
 	}
-	return rows
+	return rows, nil
 }
 
 // wrapError wraps an error with additional context.

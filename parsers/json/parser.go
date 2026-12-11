@@ -47,10 +47,12 @@ type Parser struct{}
 
 // Parse reads a JSON file and extracts readable text representation.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	limitedReader := io.LimitReader(reader, parser.MaxFileSize)
-	text, err := io.ReadAll(limitedReader)
+	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read json: %w", err)
+	}
+	if !json.Valid(text) {
+		return nil, wrapError("invalid JSON syntax", nil)
 	}
 	return &parser.DocumentUnit{
 		Text: string(text),
@@ -62,8 +64,12 @@ func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
 
 // ParseFile implements the parser.Parser interface method for parsing files
 func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
+	result, err := p.ParseWithContext(context.Background(), parser.ParseRequest{File: path})
+	if err != nil {
+		return nil, err
+	}
 	return &parser.DocumentUnit{
-		Text: "json file content for " + path,
+		Text: result.Text,
 		Meta: map[string]interface{}{
 			"path": path,
 			"type": "json",
@@ -78,6 +84,9 @@ func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) 
 
 // ParseWithContext implements the parser.Parser interface method for parsing with context
 func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	// Read the file content
 	content, err := security.ReadFileBounded(req.File)
 	if err != nil {
@@ -103,6 +112,10 @@ func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) 
 		return parser.ParseResult{}, wrapError("invalid JSON syntax", err)
 	}
 
+	if !json.Valid(content) {
+		return parser.ParseResult{}, wrapError("invalid JSON syntax", nil)
+	}
+
 	// Extract readable text from JSON
 	text := extractTextFromJSON(jsonData)
 
@@ -122,7 +135,7 @@ func (p *Parser) FileType() filetype.FileType {
 
 // GetRangeUnit returns the unit type that this parser uses for ranges.
 func (p *Parser) GetRangeUnit() parser.RangeUnit {
-	return parser.RangeUnitEntries
+	return parser.RangeUnitLines
 }
 
 // ListUnits implements the parser.DocumentLister interface for JSON files.
@@ -146,12 +159,19 @@ func (p *Parser) ListUnits(ctx context.Context, req parser.ParseRequest) (int, [
 		return 0, nil, wrapError("invalid JSON syntax", err)
 	}
 
+	if !json.Valid(content) {
+		return 0, nil, wrapError("invalid JSON syntax", nil)
+	}
+
 	lines := strings.Split(string(content), "\n")
 	return len(lines), nil, nil
 }
 
 // ParseRange extracts text from a specific line range in a JSON file.
 func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start, end int) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	// Handle sentinel values BEFORE validation
 	// -1 means "from start" for start, or "to end" for end
 	// These will be normalized by the parser implementations
@@ -175,6 +195,9 @@ func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start,
 	if len(content) > parser.MaxFileSize {
 		return parser.ParseResult{}, wrapError(fmt.Sprintf("file %s exceeds maximum allowed size of %d bytes", req.File, parser.MaxFileSize), nil)
 	}
+	if !json.Valid(content) {
+		return parser.ParseResult{}, wrapError("invalid JSON syntax", nil)
+	}
 	// Split into lines
 	lines := strings.Split(string(content), "\n")
 
@@ -197,7 +220,7 @@ func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start,
 		result.WriteString(lines[i])
 	}
 
-	// For range extraction, return the raw text content without JSON validation
+	// For range extraction, return the validated document’s selected raw lines
 	// since partial JSON extracts are expected and valid for the use case
 	text := result.String()
 	if text == "" {

@@ -48,8 +48,7 @@ func NewParser() *Parser {
 
 // Parse extracts plain text from an RTF file, ignoring formatting and control words.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	limitedReader := io.LimitReader(reader, parser.MaxFileSize)
-	text, err := io.ReadAll(limitedReader)
+	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read rtf: %w", err)
 	}
@@ -63,8 +62,12 @@ func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
 
 // ParseFile implements the parser.Parser interface method for parsing files
 func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
+	result, err := p.ParseWithContext(context.Background(), parser.ParseRequest{File: path})
+	if err != nil {
+		return nil, err
+	}
 	return &parser.DocumentUnit{
-		Text: "rtf file content for " + path,
+		Text: result.Text,
 		Meta: map[string]interface{}{
 			"path": path,
 			"type": "rtf",
@@ -105,6 +108,9 @@ func readRTFContent(path string) ([]byte, error) {
 
 // ParseWithContext implements the parser.Parser interface method for parsing with context
 func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	content, err := readRTFContent(req.File)
 	if err != nil {
 		return parser.ParseResult{}, err
@@ -163,6 +169,9 @@ func (p *Parser) ListUnits(ctx context.Context, req parser.ParseRequest) (int, [
 
 // ParseRange extracts text from a specific paragraph range in an RTF file.
 func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start, end int) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	content, err := readRTFContent(req.File)
 	if err != nil {
 		return parser.ParseResult{}, err

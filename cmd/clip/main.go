@@ -73,6 +73,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	runContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	if len(args) > 0 {
 		switch args[0] {
 		case "--convert":
@@ -375,7 +377,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stdout, "%s %s %s  languages=%s  scripts=%s\n", marker, pack.Manifest.Name, pack.Manifest.Version, strings.Join(pack.Manifest.Languages, ","), strings.Join(pack.Manifest.Scripts, ","))
 			}
 		case *modelInstallFlag != "":
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+			ctx, cancel := context.WithTimeout(runContext, 5*time.Minute)
 			defer cancel()
 			manifest, err := manager.Install(ctx, *modelInstallFlag)
 			if err != nil {
@@ -784,7 +786,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "Error: create automation output directory: %v\n", err)
 			return 1
 		}
-		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		ctx, cancel := signal.NotifyContext(runContext, os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 		journalPath := filepath.Join(outputDirectory, ".clip-journal.json")
 		selection := parser.Selection{Smart: *smartFlag, Enhance: *enhanceFlag, Language: *languageFlag, Layout: *layoutFlag}
@@ -882,7 +884,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "Error: %v\n", err)
 				return 1
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+			ctx, cancel := context.WithTimeout(runContext, 30*time.Minute)
 			defer cancel()
 			selection := parser.Selection{Smart: *smartFlag, Enhance: *enhanceFlag, Language: *languageFlag, Layout: *layoutFlag}
 			stats, err := searchindex.Update(ctx, libraryPath, root, paths, func(ctx context.Context, path string) (searchindex.Extracted, error) {
@@ -916,7 +918,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 1
 		}
 		if *outputPath != "" {
-			if err := os.WriteFile(*outputPath, []byte(rendered), 0600); err != nil {
+			if err := writeNewOutput(runContext, *outputPath, rendered); err != nil {
 				fmt.Fprintf(stderr, "Error: write search results: %v\n", err)
 				return 1
 			}
@@ -932,7 +934,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "Error: --auto reads from the clipboard and does not accept a filename")
 			return 1
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		ctx, cancel := context.WithTimeout(runContext, 5*time.Minute)
 		defer cancel()
 		snapshot, err := readClipboardSnapshot(ctx)
 		if err != nil {
@@ -953,7 +955,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				return 1
 			}
 			documents := []clipoutput.Document{{Source: "clipboard.png", Type: "png", Text: text}}
-			destination, err := deliverDocuments(documents, outputFormat, *chunkSize, *outputPath, *stdoutFlag, *richFlag, clipboardAdapter, stdout)
+			destination, err := deliverDocuments(runContext, documents, outputFormat, *chunkSize, *outputPath, *stdoutFlag, *richFlag, clipboardAdapter, stdout)
 			if err != nil {
 				fmt.Fprintf(stderr, "Error: %v\n", err)
 				return 1
@@ -989,7 +991,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			remoteSource = download.Source
 		case autoinput.Text:
 			documents := []clipoutput.Document{{Source: "clipboard.txt", Type: "txt", Text: input.Value}}
-			destination, err := deliverDocuments(documents, outputFormat, *chunkSize, *outputPath, *stdoutFlag, *richFlag, clipboardAdapter, stdout)
+			destination, err := deliverDocuments(runContext, documents, outputFormat, *chunkSize, *outputPath, *stdoutFlag, *richFlag, clipboardAdapter, stdout)
 			if err != nil {
 				fmt.Fprintf(stderr, "Error: %v\n", err)
 				return 1
@@ -1007,7 +1009,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "Error: --clipboard does not accept a filename")
 			return 1
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		ctx, cancel := context.WithTimeout(runContext, 5*time.Minute)
 		defer cancel()
 		event, err := clipboard.ReadImage(ctx)
 		if err != nil {
@@ -1032,7 +1034,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "Error: --watch does not accept a filename")
 			return 1
 		}
-		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		ctx, cancel := signal.NotifyContext(runContext, os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 		events, err := clipboard.WatchImages(ctx)
 		if err != nil {
@@ -1063,7 +1065,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "Error: --screen does not accept a filename")
 			return 1
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		ctx, cancel := context.WithTimeout(runContext, 5*time.Minute)
 		defer cancel()
 		return runScreenCapture(ctx, app, clipboardAdapter, outputFormat, *chunkSize, *outputPath, *stdoutFlag, *richFlag,
 			parser.Selection{Smart: *smartFlag, Enhance: *enhanceFlag, Language: *languageFlag, Layout: *layoutFlag}, stdout, stderr)
@@ -1109,7 +1111,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	// Create context with timeout to prevent hanging
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(runContext, 5*time.Minute)
 	defer cancel()
 
 	// Resolve file path using the resolver
@@ -1236,7 +1238,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "Error: %v\n", renderErr)
 				return 1
 			}
-			destination, deliverErr := deliverRaw(rendered, *outputPath, *stdoutFlag, clipboardAdapter, stdout)
+			destination, deliverErr := deliverRaw(runContext, rendered, *outputPath, *stdoutFlag, clipboardAdapter, stdout)
 			if deliverErr != nil {
 				fmt.Fprintf(stderr, "Error: %v\n", deliverErr)
 				return 1
@@ -1272,7 +1274,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "Error: %v\n", renderErr)
 				return 1
 			}
-			destination, deliverErr := deliverRaw(rendered, *outputPath, *stdoutFlag, clipboardAdapter, stdout)
+			destination, deliverErr := deliverRaw(runContext, rendered, *outputPath, *stdoutFlag, clipboardAdapter, stdout)
 			if deliverErr != nil {
 				fmt.Fprintf(stderr, "Error: %v\n", deliverErr)
 				return 1
@@ -1339,7 +1341,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "Error: %v\n", renderErr)
 				return 1
 			}
-			destination, deliverErr := deliverRaw(rendered, *outputPath, *stdoutFlag, clipboardAdapter, stdout)
+			destination, deliverErr := deliverRaw(runContext, rendered, *outputPath, *stdoutFlag, clipboardAdapter, stdout)
 			if deliverErr != nil {
 				fmt.Fprintf(stderr, "Error: %v\n", deliverErr)
 				return 1
@@ -1372,7 +1374,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "Error: %v\n", err)
 				return 1
 			}
-			destination, err := deliverRaw(rendered, *outputPath, *stdoutFlag, clipboardAdapter, stdout)
+			destination, err := deliverRaw(runContext, rendered, *outputPath, *stdoutFlag, clipboardAdapter, stdout)
 			if err != nil {
 				fmt.Fprintf(stderr, "Error: %v\n", err)
 				return 1
@@ -1394,7 +1396,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintf(statusWriter, "✓ Extracted %s data from %d document(s) → %s\n", schemaValue, len(documents), destination)
 			return 0
 		}
-		destination, err := deliverDocuments(documents, outputFormat, *chunkSize, *outputPath, *stdoutFlag, *richFlag, clipboardAdapter, stdout)
+		destination, err := deliverDocuments(runContext, documents, outputFormat, *chunkSize, *outputPath, *stdoutFlag, *richFlag, clipboardAdapter, stdout)
 		if err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return 1
@@ -1438,7 +1440,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	// Handle --list or --inspect flag: inspect document units
 	if *listFlag || *inspectFlag {
-		if err := listDocumentUnits(resolvedPath, parserObj, ctx); err != nil {
+		if err := listDocumentUnits(resolvedPath, parserObj, ctx, stdout); err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return 1
 		}
@@ -1494,20 +1496,20 @@ func main() {
 }
 
 // listDocumentUnits prints the available units in a document.
-func listDocumentUnits(resolvedPath string, parserObj parser.Parser, ctx context.Context) error {
-	fmt.Printf("Document: %s\n", resolvedPath)
+func listDocumentUnits(resolvedPath string, parserObj parser.Parser, ctx context.Context, stdout io.Writer) error {
+	fmt.Fprintf(stdout, "Document: %s\n", resolvedPath)
 
 	// Detect format from file extension
 	ext := strings.ToLower(filepath.Ext(resolvedPath))
 	ext = strings.TrimPrefix(ext, ".")
-	fmt.Printf("Format: %s\n", strings.ToUpper(ext))
+	fmt.Fprintf(stdout, "Format: %s\n", strings.ToUpper(ext))
 
 	// Get range unit
 	rangeUnit := parser.RangeUnit("blocks")
 	if rangeParser, ok := parserObj.(parser.RangeParser); ok {
 		rangeUnit = rangeParser.GetRangeUnit()
 	}
-	fmt.Printf("Range unit: %s\n", rangeUnit)
+	fmt.Fprintf(stdout, "Range unit: %s\n", rangeUnit)
 
 	// Try to list units
 	if lister, ok := parserObj.(parser.DocumentLister); ok {
@@ -1518,19 +1520,19 @@ func listDocumentUnits(resolvedPath string, parserObj parser.Parser, ctx context
 
 		// Print unit names
 		if len(unitNames) > 0 {
-			fmt.Printf("%s:\n", capitalizeUnit(rangeUnit))
+			fmt.Fprintf(stdout, "%s:\n", capitalizeUnit(rangeUnit))
 			for i, name := range unitNames {
 				if name != "" {
-					fmt.Printf("%d. %s\n", i+1, name)
+					fmt.Fprintf(stdout, "%d. %s\n", i+1, name)
 				} else {
-					fmt.Printf("%d.\n", i+1)
+					fmt.Fprintf(stdout, "%d.\n", i+1)
 				}
 			}
 		} else {
-			fmt.Printf("%s: %d\n", capitalizeUnit(rangeUnit), total)
+			fmt.Fprintf(stdout, "%s: %d\n", capitalizeUnit(rangeUnit), total)
 		}
 	} else {
-		fmt.Printf("%s: %d\n", capitalizeUnit(rangeUnit), 0)
+		fmt.Fprintf(stdout, "%s: %d\n", capitalizeUnit(rangeUnit), 0)
 	}
 	return nil
 }
@@ -1735,6 +1737,7 @@ func manifestOptions(format clipoutput.Format, layout, language, mode string, sm
 }
 
 func deliverDocuments(
+	ctx context.Context,
 	documents []clipoutput.Document,
 	format clipoutput.Format,
 	chunkSize int,
@@ -1748,7 +1751,7 @@ func deliverDocuments(
 		return "", err
 	}
 	if outputPath != "" {
-		if err := os.WriteFile(outputPath, []byte(rendered), 0600); err != nil {
+		if err := writeNewOutput(ctx, outputPath, rendered); err != nil {
 			return "", fmt.Errorf("write output: %w", err)
 		}
 		return outputPath, nil
@@ -1773,9 +1776,9 @@ func deliverDocuments(
 	return "clipboard", nil
 }
 
-func deliverRaw(rendered, outputPath string, stdoutFlag bool, clipboardAdapter *realClipboard, stdout io.Writer) (string, error) {
+func deliverRaw(ctx context.Context, rendered, outputPath string, stdoutFlag bool, clipboardAdapter *realClipboard, stdout io.Writer) (string, error) {
 	if outputPath != "" {
-		if err := os.WriteFile(outputPath, []byte(rendered), 0600); err != nil {
+		if err := writeNewOutput(ctx, outputPath, rendered); err != nil {
 			return "", fmt.Errorf("write output: %w", err)
 		}
 		return outputPath, nil
@@ -2027,7 +2030,7 @@ func runScreenCapture(
 	destination := "clipboard"
 	switch {
 	case outputPath != "":
-		if err := os.WriteFile(outputPath, []byte(rendered), 0600); err != nil {
+		if err := writeNewOutput(ctx, outputPath, rendered); err != nil {
 			fmt.Fprintf(stderr, "Error: write output: %v\n", err)
 			return 1
 		}

@@ -60,12 +60,12 @@ jobs:
           done
           for bundle in "${bundles[@]}"; do
             name=$(basename "$bundle")
-            expected=$(wc -c < "$bundle")
-            existing=$(gh release view "$RELEASE_TAG" --json assets | jq -r --arg name "$name" '.assets[] | select(.name == $name) | .size')
+            expected="sha256:$(sha256sum "$bundle" | cut -d ' ' -f1)"
+            existing=$(gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" | jq -r --arg name "$name" '.assets[] | select(.name == $name) | .digest // "missing"')
             if [[ -z "$existing" ]]; then
               gh release upload "$RELEASE_TAG" "$bundle"
             else
-              [[ "$existing" -eq "$expected" ]]
+              [[ "$existing" == "$expected" ]]
             fi
           done
           gh release edit "$RELEASE_TAG" --draft=false --prerelease=true --latest=false

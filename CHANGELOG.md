@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.1] - 2026-12-11
+
+- Released local document, spreadsheet, and image conversion through `clip --convert`.
+- Updated Go and the networking dependencies to pass the release security scan.
+
+The v4.3.0 tag was created, but its release build was blocked by the security scan. The first published release in this series is [v4.3.1](https://github.com/upendra7470/clip/releases/tag/v4.3.1).
+
 ## [4.2.0] - 2026-12-06
 
 ### Added

@@ -146,7 +146,7 @@ def list_documents(library=None, suffix='', query=''):
 def remove_documents(sources, library=None):
     """Delete index entries only, never source files."""
     with closing(_db(library)) as db, db:
-        db.executemany('DELETE FROM documents WHERE source = ?', [(str(source),) for source in sources])
+        db.executemany('DELETE FROM documents WHERE source = ?', [(str(Path(source).resolve()),) for source in sources])
 
 
 def refresh_documents(extract, library=None):

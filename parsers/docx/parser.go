@@ -2,6 +2,7 @@ package docx
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/xml"
 	"fmt"
@@ -27,8 +28,7 @@ func NewParser() *Parser {
 // DOCX files are ZIP archives containing XML files.
 // This parser extracts text from word/document.xml <w:t> nodes.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	limitedReader := io.LimitReader(reader, parser.MaxFileSize)
-	text, err := io.ReadAll(limitedReader)
+	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read docx: %w", err)
 	}
@@ -43,8 +43,12 @@ func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
 
 // ParseFile implements the parser.Parser interface method for parsing files
 func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
+	result, err := p.ParseWithContext(context.Background(), parser.ParseRequest{File: path})
+	if err != nil {
+		return nil, err
+	}
 	return &parser.DocumentUnit{
-		Text: "docx file content for " + path,
+		Text: result.Text,
 		Meta: map[string]interface{}{
 			"path": path,
 			"type": "docx",
@@ -59,8 +63,11 @@ func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) 
 
 // ParseWithContext implements the parser.Parser interface method for parsing with context
 func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	// Open the DOCX file (which is a ZIP archive)
-	file, err := os.Open(req.File)
+	fileData, err := security.ReadFileBounded(req.File)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return parser.ParseResult{}, wrapError("Could not open DOCX file:\n"+req.File+"\n\nReason:\nfile does not exist", err)
@@ -70,16 +77,9 @@ func (p *Parser) ParseWithContext(ctx context.Context, req parser.ParseRequest) 
 		}
 		return parser.ParseResult{}, wrapError("Could not open DOCX file:\n"+req.File+"\n\nReason:\n"+err.Error(), err)
 	}
-	defer file.Close()
-
-	// Get file info for size
-	fileInfo, err := file.Stat()
-	if err != nil {
-		return parser.ParseResult{}, wrapError("failed to get file info", err)
-	}
 
 	// Read the ZIP archive
-	zipReader, err := zip.NewReader(file, fileInfo.Size())
+	zipReader, err := zip.NewReader(bytes.NewReader(fileData), int64(len(fileData)))
 	if err != nil {
 		return parser.ParseResult{}, wrapError("failed to read DOCX as ZIP archive", err)
 	}
@@ -129,7 +129,7 @@ func (p *Parser) FileType() filetype.FileType {
 // ListUnits implements the parser.DocumentLister interface for DOCX files.
 func (p *Parser) ListUnits(ctx context.Context, req parser.ParseRequest) (int, []string, error) {
 	// Open the DOCX file (which is a ZIP archive)
-	file, err := os.Open(req.File)
+	fileData, err := security.ReadFileBounded(req.File)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return 0, nil, wrapError("Could not open DOCX file:\n"+req.File+"\n\nReason:\nfile does not exist", err)
@@ -139,16 +139,9 @@ func (p *Parser) ListUnits(ctx context.Context, req parser.ParseRequest) (int, [
 		}
 		return 0, nil, wrapError("Could not open DOCX file:\n"+req.File+"\n\nReason:\n"+err.Error(), err)
 	}
-	defer file.Close()
-
-	// Get file info for size
-	fileInfo, err := file.Stat()
-	if err != nil {
-		return 0, nil, wrapError("failed to get file info", err)
-	}
 
 	// Read the ZIP archive
-	zipReader, err := zip.NewReader(file, fileInfo.Size())
+	zipReader, err := zip.NewReader(bytes.NewReader(fileData), int64(len(fileData)))
 	if err != nil {
 		return 0, nil, wrapError("failed to read DOCX as ZIP archive", err)
 	}
@@ -206,12 +199,15 @@ func (p *Parser) GetRangeUnit() parser.RangeUnit {
 
 // ParseRange extracts text from a specific section range in a DOCX file. It preserves section boundaries and maintains the original document structure.
 func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start, end int) (parser.ParseResult, error) {
+	if err := ctx.Err(); err != nil {
+		return parser.ParseResult{}, err
+	}
 	// Handle sentinel values BEFORE validation
 	// -1 means "from start" for start, or "to end" for end
 	// These are normalized before validation
 
 	// Open the DOCX file (which is a ZIP archive)
-	file, err := os.Open(req.File)
+	fileData, err := security.ReadFileBounded(req.File)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return parser.ParseResult{}, wrapError("Could not open DOCX file:\n"+req.File+"\n\nReason:\nfile does not exist", err)
@@ -221,16 +217,9 @@ func (p *Parser) ParseRange(ctx context.Context, req parser.ParseRequest, start,
 		}
 		return parser.ParseResult{}, wrapError("Could not open DOCX file:\n"+req.File+"\n\nReason:\n"+err.Error(), err)
 	}
-	defer file.Close()
-
-	// Get file info for size
-	fileInfo, err := file.Stat()
-	if err != nil {
-		return parser.ParseResult{}, wrapError("failed to get file info", err)
-	}
 
 	// Read the ZIP archive
-	zipReader, err := zip.NewReader(file, fileInfo.Size())
+	zipReader, err := zip.NewReader(bytes.NewReader(fileData), int64(len(fileData)))
 	if err != nil {
 		return parser.ParseResult{}, wrapError("failed to read DOCX as ZIP archive", err)
 	}
