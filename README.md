@@ -8,7 +8,7 @@ Clip is a command-line tool for extracting text, reading scans with offline OCR,
 
 ## Install
 
-The installers download the latest published release and verify its SHA-256 checksum. Source features become available through the binary updater after a release is published.
+The installers download the latest published release and verify its SHA-256 checksum and GitHub build provenance. Install a current [GitHub CLI](https://cli.github.com/) and run `gh auth login` before using the install scripts. Source features become available through the binary updater after a release is published.
 
 **macOS or Linux** · Intel/AMD x64 and ARM64
 

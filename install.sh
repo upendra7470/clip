@@ -53,6 +53,10 @@ if [ "$(printf '%s' "$actual" | tr 'A-F' 'a-f')" != "$(printf '%s' "$expected" |
   echo "Checksum verification failed for $asset; installation aborted." >&2
   exit 1
 fi
+if ! gh attestation verify "$tmp" --repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml"; then
+  echo "Clip provenance verification failed. Install a current GitHub CLI and run gh auth login before retrying." >&2
+  exit 1
+fi
 chmod 755 "$tmp"
 mv "$tmp" "$destination"
 if [ ! -f "$destination" ] || [ ! -x "$destination" ]; then

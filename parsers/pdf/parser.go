@@ -31,17 +31,7 @@ func NewParser() *Parser {
 // Parse reads a PDF file and extracts text content.
 // It uses the github.com/ledongthuc/pdf library for text extraction.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read pdf: %w", err)
-	}
-	return &parser.DocumentUnit{
-		Text: string(text),
-		Meta: map[string]interface{}{
-			"type":                "pdf",
-			"preserved_structure": "page boundaries",
-		},
-	}, nil
+	return parser.ParseReader(reader, ".pdf", p.ParseFile)
 }
 
 // ParseFile implements the parser.Parser interface method for parsing files
@@ -61,7 +51,7 @@ func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
 
 // ParseDirectory implements the parser.Parser interface method for parsing directories
 func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) {
-	return nil, fmt.Errorf("not implemented")
+	return parser.ParseDirectoryWith(dirPath, p.ParseFile, ".pdf")
 }
 
 // ParseWithContext implements the parser.Parser interface method for parsing with context

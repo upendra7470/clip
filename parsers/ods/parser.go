@@ -50,16 +50,7 @@ func NewParser() *Parser {
 
 // Parse reads an ODS file and extracts readable text representation.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read ods: %w", err)
-	}
-	return &parser.DocumentUnit{
-		Text: string(text),
-		Meta: map[string]interface{}{
-			"type": filetype.FileTypeODS,
-		},
-	}, nil
+	return parser.ParseReader(reader, ".ods", p.ParseFile)
 }
 
 // ParseFile implements the parser.Parser interface method for parsing files
@@ -79,7 +70,7 @@ func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
 
 // ParseDirectory implements the parser.Parser interface method for parsing directories
 func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) {
-	return nil, fmt.Errorf("not implemented")
+	return parser.ParseDirectoryWith(dirPath, p.ParseFile, ".ods")
 }
 
 // ParseWithContext implements the parser.Parser interface method for parsing with context

@@ -11,7 +11,6 @@ import (
 
 	"github.com/upendra7470/clip/internal/filetype"
 	"github.com/upendra7470/clip/internal/parser"
-	"github.com/upendra7470/clip/internal/security"
 )
 
 // CSVParserError represents an error that occurs during CSV parsing.
@@ -47,16 +46,7 @@ func NewParser() *Parser {
 
 // Parse reads a CSV file and extracts readable text representation.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read csv: %w", err)
-	}
-	return &parser.DocumentUnit{
-		Text: string(text),
-		Meta: map[string]interface{}{
-			"type": "csv",
-		},
-	}, nil
+	return parser.ParseReader(reader, ".csv", p.ParseFile)
 }
 
 // ParseFile implements the parser.Parser interface method for parsing files
@@ -76,7 +66,7 @@ func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
 
 // ParseDirectory implements the parser.Parser interface method for parsing directories
 func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) {
-	return nil, fmt.Errorf("not implemented")
+	return parser.ParseDirectoryWith(dirPath, p.ParseFile, ".csv")
 }
 
 // ParseWithContext implements the parser.Parser interface method for parsing with context

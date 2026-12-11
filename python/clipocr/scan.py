@@ -108,7 +108,9 @@ def select_candidate(candidates):
     return max(eligible, key=score)
 
 
-def recognize(image, *, layout="auto", enhance=False):
+def recognize(image, *, layout="auto", enhance=False, language="auto"):
+    if language not in {"auto", "en", "eng"}:
+        raise ValueError("The bundled OCR model supports auto, en, and eng.")
     image = ImageOps.exif_transpose(image)
     check_image(image)
     baseline = positioned(image)

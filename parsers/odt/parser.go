@@ -51,16 +51,7 @@ func NewParser() *Parser {
 // ODT files are ZIP archives containing XML files.
 // This parser extracts text from content.xml <text:p> nodes.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read odt: %w", err)
-	}
-	return &parser.DocumentUnit{
-		Text: string(text),
-		Meta: map[string]interface{}{
-			"type": "odt",
-		},
-	}, nil
+	return parser.ParseReader(reader, ".odt", p.ParseFile)
 }
 
 // ParseFile implements the parser.Parser interface method for parsing files
@@ -80,7 +71,7 @@ func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
 
 // ParseDirectory implements the parser.Parser interface method for parsing directories
 func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) {
-	return nil, fmt.Errorf("not implemented")
+	return parser.ParseDirectoryWith(dirPath, p.ParseFile, ".odt")
 }
 
 // readODTContent opens an ODT file (a ZIP archive) and returns its content.xml.

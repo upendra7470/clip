@@ -25,16 +25,7 @@ func NewParser() *Parser {
 // Parse reads a Markdown file and returns extracted readable text.
 // It processes basic Markdown syntax to make the content more readable.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read markdown: %w", err)
-	}
-	return &parser.DocumentUnit{
-		Text: string(text),
-		Meta: map[string]interface{}{
-			"type": "markdown",
-		},
-	}, nil
+	return parser.ParseReader(reader, ".md", p.ParseFile)
 }
 
 // ParseFile implements the parser.Parser interface method for parsing files
@@ -54,7 +45,7 @@ func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
 
 // ParseDirectory implements the parser.Parser interface method for parsing directories
 func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) {
-	return nil, fmt.Errorf("not implemented")
+	return parser.ParseDirectoryWith(dirPath, p.ParseFile, ".md", ".markdown")
 }
 
 // ParseWithContext implements the parser.Parser interface method for parsing with context

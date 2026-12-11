@@ -14,6 +14,7 @@ dependencies = [
     "defusedxml>=0.7.1,<1",
     "olefile>=0.47,<1",
     "openpyxl>=3.1.5,<4",
+    "packaging>=23",
     "Pillow>=11,<14",
     "pypdf>=6.1,<7",
     "pypdfium2>=5.8,<6",

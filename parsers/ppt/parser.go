@@ -48,16 +48,7 @@ func NewParser() *Parser {
 
 // Parse reads a PPT file and extracts text content from slides.
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	text, err := security.ReadAllBounded(reader, parser.MaxFileSize)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read ppt: %w", err)
-	}
-	return &parser.DocumentUnit{
-		Text: string(text),
-		Meta: map[string]interface{}{
-			"type": "ppt",
-		},
-	}, nil
+	return parser.ParseReader(reader, ".ppt", p.ParseFile)
 }
 
 // ParseFile implements the parser.Parser interface method for parsing files
@@ -77,7 +68,7 @@ func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
 
 // ParseDirectory implements the parser.Parser interface method for parsing directories
 func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) {
-	return nil, fmt.Errorf("not implemented")
+	return parser.ParseDirectoryWith(dirPath, p.ParseFile, ".ppt")
 }
 
 // readPPTContent reads and validates a PPT file's raw bytes.

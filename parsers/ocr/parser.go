@@ -460,7 +460,7 @@ func (p *Parser) FileType() filetype.FileType {
 }
 
 func (p *Parser) Parse(reader io.Reader) (*parser.DocumentUnit, error) {
-	return nil, fmt.Errorf("OCR requires a file path")
+	return parser.ParseReader(reader, ".png", p.ParseFile)
 }
 
 func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
@@ -474,6 +474,6 @@ func (p *Parser) ParseFile(path string) (*parser.DocumentUnit, error) {
 	}, nil
 }
 
-func (p *Parser) ParseDirectory(string) ([]*parser.DocumentUnit, error) {
-	return nil, fmt.Errorf("OCR directory parsing is not supported")
+func (p *Parser) ParseDirectory(dirPath string) ([]*parser.DocumentUnit, error) {
+	return parser.ParseDirectoryWith(dirPath, p.ParseFile, ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".gif", ".bmp")
 }
