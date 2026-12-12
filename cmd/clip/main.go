@@ -77,6 +77,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	defer stop()
 	if len(args) > 0 {
 		switch args[0] {
+		case "--convert-batch":
+			return conversionRunner(args, stdout, stderr)
 		case "--convert":
 			return runConversion(args[1:], stdout, stderr)
 		case "--conversions":
@@ -1610,6 +1612,7 @@ Common options
   --version            Show the installed version
   -h, --help           Show this guide
   doctor               Show executable, OCR, and conversion setup
+  --convert-batch    Convert multiple files to one format
   --convert IN to OUT  Convert a file and save it (requires Python engines)
   --conversions        List supported input and output formats
   --help-all           List every option and its default where applicable

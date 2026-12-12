@@ -87,8 +87,20 @@ class RedactionWindow:
         target=filedialog.asksaveasfilename(parent=self.window,defaultextension='.pdf',initialfile=self.session.path.stem+'-redacted.pdf',filetypes=[('PDF','*.pdf')])
         if not target: return
         regions={page:list(items) for page,items in self.regions.items()}
-        self.editor.run_job(lambda:redaction.save(self.session,regions,target),
-            lambda _:messagebox.showinfo('Redaction','Image-only redacted PDF saved. Open and review it before sharing.',parent=self.window),'Creating redacted PDF…')
+        def saved(_):
+            self.window.destroy()
+            if messagebox.askyesno(
+                'Review redacted copy',
+                'Open the image-only redacted copy now? Clip will recognize text from the new page images.',
+                parent=self.editor.root,
+            ):
+                self.editor.open_path(target)
+
+        self.editor.run_job(
+            lambda: redaction.save(self.session, regions, target),
+            saved,
+            'Creating redacted PDF…',
+        )
 
     def close(self):
         if not self.editor.busy: self.window.destroy()

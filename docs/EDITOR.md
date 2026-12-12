@@ -56,3 +56,11 @@ Choose **Text tools → Ask AI** to ask across all retained document pages and c
 Choose **Export → Redact PDF regions**. Draw rectangles over visible content, review every affected page, and export a separate PDF. The result contains freshly rendered page images with selected pixels overwritten and no original PDF text layer, attachments, forms, links, or source metadata. It loses searchability and vector quality. Unselected visible text remains: review the result before sharing. This is separate from **Text tools → Mask text**, which only masks extracted text.
 
 See [version details and limitations](V5-ROADMAP.md).
+
+### Preview an export
+
+Drop a supported document into Clip Editor and open **Export → Preview and choose format**. The preview shows the current text block, including edits. Select an edited native copy, searchable PDF when viewing a scan, Word, or plain text. The exported copy includes all retained sections.
+
+### Scan workflow
+
+Use **Scan workflow** to open a scan, review the OCR text, redact PDF regions if needed, and export a searchable PDF or Word document. After saving redactions, open the redacted copy when prompted. Clip reads that copy from its new page images. Review the recognized text and visible pages before sharing a searchable export.

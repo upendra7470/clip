@@ -45,3 +45,15 @@ This is **content conversion**, not an exact-layout Office/PDF converter. Origin
 For example, a three-page PDF converted to `page.png` produces `page-001.png`, `page-002.png`, and `page-003.png`. A single page produces `page.png`. Multi-sheet XLSX → CSV/TSV similarly creates one numbered file per sheet. Image outputs are static frames, so animation timing is not preserved. JSON/YAML unsupported value types fail rather than being silently changed.
 
 Inputs are limited to 50 MiB, extracted text to 12 MiB, and output to 256 MiB. Raster export supports up to 150 pages/frames at a maximum rendered PDF edge of 2,400 pixels. Text PDF and presentation exports support up to 150 pages/slides. PDF font coverage is limited: characters the font cannot represent cause an error; DOCX/TXT retain Unicode text. OCR accuracy depends on the scan.
+
+## Batch conversion
+
+Create the output folder, then convert several inputs to a shared format:
+
+```sh
+clip --convert-batch --format docx --output-dir converted "notes 1.pdf" "notes 2.pdf"
+```
+
+Clip reports progress and failures to stderr. A failed file does not prevent the remaining inputs from running. Press Ctrl+C to stop. Files completed before cancellation remain available, and an existing destination is never overwritten. Use distinct input names when their stems would produce the same destination.
+
+PDF-to-Word uses a layout heuristic for aligned numeric tables and preserves spacing for other aligned text. Check the Word output against the source when reading order or exact layout matters.

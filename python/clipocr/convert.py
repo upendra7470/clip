@@ -196,6 +196,45 @@ def _image_pdf(source,target):
     canvas.save()
 
 
+def _write_pdf_page_to_word(document, unit):
+    from docx.shared import Pt
+    from .editor.tables import detect_all
+
+    # Require numeric data before promoting aligned text to an editable table.
+    # Other aligned text keeps its spacing, including multi-column prose.
+    try:
+        tables = detect_all(unit)
+    except ValueError:
+        tables = []
+    by_start = {
+        table["source_lines"][0]: table
+        for table in tables
+        if len(table["rows"][0]) <= 8
+        and table["source_lines"] == list(range(table["source_lines"][0], table["source_lines"][-1] + 1))
+        and any(re.fullmatch(r"[+-]?\d[\d,.%]*", cell) for row in table["rows"][1:] for cell in row[1:])
+    }
+    lines = unit.split("\n")
+    number = 1
+    while number <= len(lines):
+        candidate = by_start.get(number)
+        if candidate:
+            rows = candidate["rows"]
+            table = document.add_table(rows=0, cols=len(rows[0]))
+            table.style = "Table Grid"
+            for row in rows:
+                for cell, value in zip(table.add_row().cells, row):
+                    cell.text = value
+            number = candidate["source_lines"][-1] + 1
+        else:
+            line = lines[number - 1]
+            paragraph = document.add_paragraph()
+            run = paragraph.add_run(line)
+            if re.search(r"\S {2,}\S", line):
+                run.font.name = "Courier New"
+                run.font.size = Pt(9)
+            number += 1
+
+
 def _write_content(source,target,units):
     ext=target.suffix.lower()
     payload={'source':source.name,'sections':units}
@@ -225,7 +264,11 @@ def _write_content(source,target,units):
         document=Document()
         for index,unit in enumerate(units):
             if index and source.suffix.lower()=='.pdf': document.add_page_break()
-            for line in unit.split('\n'): document.add_paragraph(line)
+            if source.suffix.lower() == ".pdf":
+                _write_pdf_page_to_word(document, unit)
+            else:
+                for line in unit.split("\n"):
+                    document.add_paragraph(line)
         document.save(target)
     elif ext=='.xlsx':
         from openpyxl import Workbook
