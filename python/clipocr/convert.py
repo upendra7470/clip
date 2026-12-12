@@ -9,6 +9,7 @@ import shutil
 import re
 import textwrap
 import tempfile
+import warnings
 from xml.etree import ElementTree as ET
 
 from . import documents
@@ -196,9 +197,10 @@ def _image_pdf(source,target):
     canvas.save()
 
 
-def _write_pdf_page_to_word(document, unit):
+def _write_pdf_page_to_word(document, unit, number_on_page):
     from docx.shared import Pt
     from .editor.tables import detect_all
+    from .pdf_layout import column_blocks
 
     # Require numeric data before promoting aligned text to an editable table.
     # Other aligned text keeps its spacing, including multi-column prose.
@@ -214,6 +216,13 @@ def _write_pdf_page_to_word(document, unit):
         and any(re.fullmatch(r"[+-]?\d[\d,.%]*", cell) for row in table["rows"][1:] for cell in row[1:])
     }
     lines = unit.split("\n")
+    table_lines = {line for table in by_start.values() for line in table["source_lines"]}
+    columns = column_blocks([line if index not in table_lines else "" for index, line in enumerate(lines, 1)])
+    column_lines = {line for start, (end, _, _) in columns.items() for line in range(start, end + 1)}
+    if columns or any(re.search(r"\S {4,}\S", line) for i, line in enumerate(lines, 1)
+                      if i not in table_lines and i not in column_lines):
+        warnings.warn(f"PDF page {number_on_page}: review the Word reading order and column layout.",
+                      UserWarning, stacklevel=2)
     number = 1
     while number <= len(lines):
         candidate = by_start.get(number)
@@ -225,6 +234,11 @@ def _write_pdf_page_to_word(document, unit):
                 for cell, value in zip(table.add_row().cells, row):
                     cell.text = value
             number = candidate["source_lines"][-1] + 1
+        elif number in columns:
+            end, left, right = columns[number]
+            document.add_paragraph(" ".join(left))
+            document.add_paragraph(" ".join(right))
+            number = end + 1
         else:
             line = lines[number - 1]
             paragraph = document.add_paragraph()
@@ -265,7 +279,7 @@ def _write_content(source,target,units):
         for index,unit in enumerate(units):
             if index and source.suffix.lower()=='.pdf': document.add_page_break()
             if source.suffix.lower() == ".pdf":
-                _write_pdf_page_to_word(document, unit)
+                _write_pdf_page_to_word(document, unit, index + 1)
             else:
                 for line in unit.split("\n"):
                     document.add_paragraph(line)

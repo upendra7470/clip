@@ -64,3 +64,7 @@ Drop a supported document into Clip Editor and open **Export → Preview and cho
 ### Scan workflow
 
 Use **Scan workflow** to open a scan, review the OCR text, redact PDF regions if needed, and export a searchable PDF or Word document. After saving redactions, open the redacted copy when prompted. Clip reads that copy from its new page images. Review the recognized text and visible pages before sharing a searchable export.
+
+### Batch conversion
+
+Open **Batch** or drop several files. Choose a **Convert to** format and an output folder. The editor updates each file's result as it finishes. Retry failed files in the same folder and format, or save a JSON report listing every output, including numbered pages. Cancellation stops before the next conversion. Saved files remain in place.
