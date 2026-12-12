@@ -348,6 +348,9 @@ def main(argv=None):
         cli.print_help()
         return 0
     try:
+        if argv[0] == "--convert-batch":
+            from .batch_convert import main as batch_convert
+            return batch_convert(argv[1:])
         if argv[0] == "--convert":
             from .convert import main as convert_main
             return convert_main(argv[1:])
