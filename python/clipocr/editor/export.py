@@ -50,18 +50,20 @@ def _searchable_pdf(session, target):
         lines = list(_text_rows(session, index))[0].splitlines()
         # Use evenly spaced anchors for corrected lines. The visible scan stays intact.
         line_height = height / (len(lines) + 1)
-        size = min(12, line_height * .75)
+        size = min(12, line_height * 0.75)
         for line_index, line in enumerate(lines, 1):
             line = line.expandtabs(4)
             if not line.strip():
                 continue
             if any(ord(char) not in font.face.charWidths for char in line):
-                raise ValueError("The searchable PDF font cannot represent part of this text. Export to Word to keep those characters.")
-            text = canvas.beginText(width * .04, height - line_index * line_height)
+                raise ValueError(
+                    "The searchable PDF font cannot represent part of this text. Export to Word to keep those characters."
+                )
+            text = canvas.beginText(width * 0.04, height - line_index * line_height)
             text.setFont(font.fontName, size)
             text.setTextRenderMode(3)
             line_width = pdfmetrics.stringWidth(line, font.fontName, size)
-            text.setHorizScale(min(100, width * 92 / max(line_width, .01)))
+            text.setHorizScale(min(100, width * 92 / max(line_width, 0.01)))
             text.textLine(line)
             canvas.drawText(text)
         canvas.showPage()
@@ -71,7 +73,10 @@ def _searchable_pdf(session, target):
 
 
 def formats_for(session):
-    formats = [("word", "Editable Word document (.docx)"), ("text", "Plain text (.txt)")]
+    formats = [
+        ("word", "Editable Word document (.docx)"),
+        ("text", "Plain text (.txt)"),
+    ]
     if session.scan:
         formats.insert(0, ("pdf", "Searchable PDF (.pdf)"))
     if session.native:

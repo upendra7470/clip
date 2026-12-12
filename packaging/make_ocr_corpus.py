@@ -15,8 +15,12 @@ def main():
     args = parser.parse_args()
     if not features.check_feature("raqm"):
         parser.error("Pillow must have RAQM support to render Telugu text correctly.")
-    latin = ImageFont.truetype(str(args.latin_font), 44, layout_engine=ImageFont.Layout.RAQM)
-    telugu = ImageFont.truetype(str(args.telugu_font), 44, layout_engine=ImageFont.Layout.RAQM)
+    latin = ImageFont.truetype(
+        str(args.latin_font), 44, layout_engine=ImageFont.Layout.RAQM
+    )
+    telugu = ImageFont.truetype(
+        str(args.telugu_font), 44, layout_engine=ImageFont.Layout.RAQM
+    )
     args.output.mkdir()
     cases = {
         "english-notes": [("Computer networks", latin), ("Packet delivery", latin)],
@@ -33,9 +37,16 @@ def main():
                 draw.text((28, 32 + row * 80), text, font=font, fill=color)
             name = f"{group}-{variant}.png"
             image.save(args.output / name)
-            manifest.append({"image": name, "group": group, "text": "\n".join(text for text, _ in lines)})
-    (args.output / "samples.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
-                                             encoding="utf-8")
+            manifest.append(
+                {
+                    "image": name,
+                    "group": group,
+                    "text": "\n".join(text for text, _ in lines),
+                }
+            )
+    (args.output / "samples.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 if __name__ == "__main__":

@@ -24,11 +24,26 @@ def build():
         build_env["LD_LIBRARY_PATH"] = os.pathsep.join(libraries)
     subprocess.run(
         [
-            sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed", "--name", "Clip Editor",
-            "--specpath", str(ROOT / "build"), "--workpath", str(ROOT / "build" / "editor"),
-            "--distpath", str(ROOT / "dist" / "editor"), "--osx-bundle-identifier", "io.github.upendra7470.clip-editor",
-            "--collect-all", "rapidocr_onnxruntime",
-            "--collect-data", "reportlab", str(ROOT / "packaging" / "clip_editor.py"),
+            sys.executable,
+            "-m",
+            "PyInstaller",
+            "--noconfirm",
+            "--windowed",
+            "--name",
+            "Clip Editor",
+            "--specpath",
+            str(ROOT / "build"),
+            "--workpath",
+            str(ROOT / "build" / "editor"),
+            "--distpath",
+            str(ROOT / "dist" / "editor"),
+            "--osx-bundle-identifier",
+            "io.github.upendra7470.clip-editor",
+            "--collect-all",
+            "rapidocr_onnxruntime",
+            "--collect-data",
+            "reportlab",
+            str(ROOT / "packaging" / "clip_editor.py"),
         ],
         cwd=ROOT,
         env=build_env,
@@ -46,8 +61,12 @@ def build():
     if system == "linux" and os.environ.get("DISPLAY"):
         subprocess.run([str(executable), "--check-window"], check=True, timeout=30)
     archive = "zip" if system == "windows" else "gztar"
-    shutil.make_archive(str(ROOT / "dist" / f"clip-editor-{system}-{architecture}"), archive,
-                        root_dir=destination, base_dir=name)
+    shutil.make_archive(
+        str(ROOT / "dist" / f"clip-editor-{system}-{architecture}"),
+        archive,
+        root_dir=destination,
+        base_dir=name,
+    )
 
 
 if __name__ == "__main__":

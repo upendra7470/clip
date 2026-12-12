@@ -19,12 +19,15 @@ def show(editor):
     frame = ttk.Frame(dialog, padding=16)
     frame.pack(fill="both", expand=True)
     ttk.Label(frame, text=session.path.name).pack(anchor="w", pady=(0, 8))
-    chooser = ttk.Combobox(frame, state="readonly", values=[label for _, label in formats])
+    chooser = ttk.Combobox(
+        frame, state="readonly", values=[label for _, label in formats]
+    )
     chooser.current(0)
     chooser.pack(fill="x")
-    ttk.Label(frame, text="Text preview of the selected section. Export includes all retained sections.").pack(
-        anchor="w", pady=(10, 4)
-    )
+    ttk.Label(
+        frame,
+        text="Text preview of the selected section. Export includes all retained sections.",
+    ).pack(anchor="w", pady=(10, 4))
     preview = tk.Text(frame, height=14, width=64, wrap="word")
     preview.pack(fill="both", expand=True)
     value = editor.editor.get("1.0", "end-1c") if editor.active else ""

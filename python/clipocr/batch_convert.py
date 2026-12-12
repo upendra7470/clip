@@ -9,7 +9,9 @@ from .convert import TARGETS, convert
 
 def main(args):
     parser = argparse.ArgumentParser(prog="clip --convert-batch")
-    parser.add_argument("--format", required=True, choices=sorted(ext[1:] for ext in TARGETS))
+    parser.add_argument(
+        "--format", required=True, choices=sorted(ext[1:] for ext in TARGETS)
+    )
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("inputs", nargs="+", type=Path)
     options = parser.parse_args(args)
@@ -24,7 +26,10 @@ def main(args):
         try:
             paths = convert(source, directory / f"{source.stem}.{options.format}")
         except KeyboardInterrupt:
-            print(f"Cancelled. {completed} succeeded, {len(failed)} failed.", file=sys.stderr)
+            print(
+                f"Cancelled. {completed} succeeded, {len(failed)} failed.",
+                file=sys.stderr,
+            )
             return 130
         except Exception as error:
             failed.append((source, str(error)))

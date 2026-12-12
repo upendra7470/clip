@@ -46,7 +46,9 @@ class AuditRegressionTests(unittest.TestCase):
 
         try:
             with patch.object(remote, "TOTAL_TIMEOUT", 0.05):
-                with patch.object(remote.socket, "getaddrinfo", side_effect=slow_lookup):
+                with patch.object(
+                    remote.socket, "getaddrinfo", side_effect=slow_lookup
+                ):
                     with self.assertRaisesRegex(TimeoutError, "DNS lookup"):
                         remote.fetch("https://example.com")
         finally:

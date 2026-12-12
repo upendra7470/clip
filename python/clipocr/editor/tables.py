@@ -1,4 +1,5 @@
 """Preview and export heuristic tables from the current text block."""
+
 import csv
 import io
 import json
@@ -11,11 +12,13 @@ from ..structured import _tables
 def detect_all(text):
     """Split contiguous tables and retain original extracted-text line numbers."""
     tables, rows, lines = [], [], []
+
     def flush():
         nonlocal rows, lines
         if len(rows) >= 2:
             tables.append({'rows': rows, 'source_lines': lines})
         rows, lines = [], []
+
     for number, text in enumerate(text.splitlines(), 1):
         value = text.strip()
         if value.count('|') >= 2:
@@ -63,11 +66,16 @@ def save(rows, path):
     target = Path(path)
     ext = target.suffix.lower()
     if ext == '.json':
-        write_output(target, json.dumps({'rows': rows}, ensure_ascii=False, indent=2) + '\n')
+        write_output(
+            target, json.dumps({'rows': rows}, ensure_ascii=False, indent=2) + '\n'
+        )
     elif ext == '.csv':
-        write_output(target, to_csv([[spreadsheet_cell(value) for value in row] for row in rows]))
+        write_output(
+            target, to_csv([[spreadsheet_cell(value) for value in row] for row in rows])
+        )
     elif ext == '.xlsx':
         from openpyxl import Workbook
+
         workbook = Workbook()
         sheet = workbook.active
         for row in rows:
@@ -84,14 +92,24 @@ def save_tables(tables, path, source):
     """Export all tables with provenance to JSON or a multi-sheet workbook."""
     target = Path(path)
     if target.suffix.lower() == '.json':
-        write_output(target, json.dumps({'source': source, 'tables': tables}, ensure_ascii=False, indent=2) + '\n')
+        write_output(
+            target,
+            json.dumps(
+                {'source': source, 'tables': tables}, ensure_ascii=False, indent=2
+            )
+            + '\n',
+        )
     elif target.suffix.lower() == '.xlsx':
         from openpyxl import Workbook
+
         book = Workbook()
         book.remove(book.active)
         for index, table in enumerate(tables, 1):
             sheet = book.create_sheet(f'Table {index}')
-            sheet.append(['Source line'] + [f'Column {i+1}' for i in range(len(table['rows'][0]))])
+            sheet.append(
+                ['Source line']
+                + [f'Column {i + 1}' for i in range(len(table['rows'][0]))]
+            )
             for line, row in zip(table['source_lines'], table['rows']):
                 sheet.append([line] + [spreadsheet_cell(value) for value in row])
         provenance = book.create_sheet('Source')

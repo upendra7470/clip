@@ -36,10 +36,16 @@ def screen_region():
     root = tk.Tk()
     root.title("Clip Python · Select an area, or press Esc to cancel")
     preview = screenshot.copy()
-    preview.thumbnail((max(1, int(root.winfo_screenwidth() * .85)),
-                       max(1, int(root.winfo_screenheight() * .8))))
+    preview.thumbnail(
+        (
+            max(1, int(root.winfo_screenwidth() * 0.85)),
+            max(1, int(root.winfo_screenheight() * 0.8)),
+        )
+    )
     image = ImageTk.PhotoImage(preview)
-    canvas = tk.Canvas(root, width=preview.width, height=preview.height, cursor="crosshair")
+    canvas = tk.Canvas(
+        root, width=preview.width, height=preview.height, cursor="crosshair"
+    )
     canvas.pack()
     canvas.create_image(0, 0, image=image, anchor="nw")
     start, region = [], []
@@ -51,16 +57,24 @@ def screen_region():
         if not start:
             return
         canvas.delete("selection")
-        canvas.create_rectangle(*start, event.x, event.y, outline="#526eff", width=2, tags="selection")
+        canvas.create_rectangle(
+            *start, event.x, event.y, outline="#526eff", width=2, tags="selection"
+        )
 
     def finish(event):
         if not start:
             return
-        box = (min(start[0], event.x), min(start[1], event.y),
-               max(start[0], event.x), max(start[1], event.y))
+        box = (
+            min(start[0], event.x),
+            min(start[1], event.y),
+            max(start[0], event.x),
+            max(start[1], event.y),
+        )
         if box[2] > box[0] and box[3] > box[1]:
-            region.extend(round(coordinate * screenshot.size[index % 2] / preview.size[index % 2])
-                          for index, coordinate in enumerate(box))
+            region.extend(
+                round(coordinate * screenshot.size[index % 2] / preview.size[index % 2])
+                for index, coordinate in enumerate(box)
+            )
             root.destroy()
 
     canvas.bind("<ButtonPress-1>", begin)

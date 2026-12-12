@@ -1,4 +1,5 @@
 """Tests for the editor's current-block replacement workflow without a display."""
+
 import unittest
 from unittest.mock import Mock, call, patch
 
@@ -18,17 +19,27 @@ class ReplaceTests(unittest.TestCase):
 
     def test_replace_all_is_literal_and_case_sensitive_and_undoable(self):
         self.assertEqual(self.replace(["Total", "Amount"]), "break")
-        self.editor.editor.insert.assert_called_once_with("1.0", "Amount: 100\ntotal: 100")
+        self.editor.editor.insert.assert_called_once_with(
+            "1.0", "Amount: 100\ntotal: 100"
+        )
         self.assertEqual(self.editor.editor.edit_separator.call_count, 2)
         self.editor.queue_draft.assert_called_once()
 
     def test_empty_replacement_deletes_all_matches(self):
         self.replace(["100", ""])
         self.editor.editor.insert.assert_called_once_with("1.0", "Total: \ntotal: ")
-        self.editor.status_message.assert_called_with("Replaced 2 matches in current text")
+        self.editor.status_message.assert_called_with(
+            "Replaced 2 matches in current text"
+        )
 
     def test_cancel_or_no_matches_leaves_text_alone(self):
-        for answers in (["100", None], ["missing", "x"], ["",]):
+        for answers in (
+            ["100", None],
+            ["missing", "x"],
+            [
+                "",
+            ],
+        ):
             with self.subTest(answers=answers):
                 self.editor.reset_mock()
                 self.replace(answers)
@@ -44,6 +55,7 @@ class ReplaceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
 
 class NavigationTests(unittest.TestCase):
     def test_next_match_wraps_at_end(self):

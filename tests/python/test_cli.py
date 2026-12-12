@@ -27,9 +27,15 @@ class ClipPythonTests(unittest.TestCase):
         self.folder = Path(folder.name)
 
     def cli(self, *args, data=None, expected=0):
-        result = subprocess.run([sys.executable, "-m", "clipocr", *map(str, args)],
-                                input=data, text=True, encoding="utf-8", capture_output=True,
-                                cwd=self.folder, timeout=90)
+        result = subprocess.run(
+            [sys.executable, "-m", "clipocr", *map(str, args)],
+            input=data,
+            text=True,
+            encoding="utf-8",
+            capture_output=True,
+            cwd=self.folder,
+            timeout=90,
+        )
         self.assertEqual(result.returncode, expected, result.stderr)
         return result.stdout
 
@@ -42,7 +48,9 @@ class ClipPythonTests(unittest.TestCase):
         source = self.document("lines.txt", "one\ntwo\nthree\n")
         self.assertEqual(self.cli("--stdout", source, "2-3"), "two\nthree\n")
         self.assertEqual(self.cli("--inspect", source), "Line 1\nLine 2\nLine 3\n")
-        result = json.loads(self.cli("--stdin", "--stdout", "--format", "json", data="Café from input"))
+        result = json.loads(
+            self.cli("--stdin", "--stdout", "--format", "json", data="Café from input")
+        )
         self.assertEqual(result["documents"][0]["text"], "Café from input")
 
     def test_powershell_completion_matches_available_flags(self):
@@ -51,7 +59,9 @@ class ClipPythonTests(unittest.TestCase):
         self.assertIn("'--schema'", script)
 
     def test_image_ocr(self):
-        self.assertEqual(self.cli("--image", "--stdout", IMAGE).strip(), "CLIP OCR WORKS")
+        self.assertEqual(
+            self.cli("--image", "--stdout", IMAGE).strip(), "CLIP OCR WORKS"
+        )
 
     def test_scanned_pdf_layout_and_text_layer(self):
         text = self.cli("--pdf", "--layout", "exact", "--stdout", SCAN)
@@ -60,7 +70,9 @@ class ClipPythonTests(unittest.TestCase):
         target = self.folder / "searchable.pdf"
         self.cli("--make-searchable", "--output", target, SCAN)
         with target.open("rb") as stream:
-            self.assertIn("light rain", PdfReader(stream).pages[0].extract_text().casefold())
+            self.assertIn(
+                "light rain", PdfReader(stream).pages[0].extract_text().casefold()
+            )
 
     def test_parallel_scanned_pdfs_keep_source_order(self):
         for name in ("b.pdf", "a.pdf"):
@@ -71,9 +83,16 @@ class ClipPythonTests(unittest.TestCase):
         self.assertTrue(all("light rain" in doc["text"].casefold() for doc in docs))
 
     def test_structured_fields_and_tables(self):
-        invoice = self.document("invoice.txt", "Evergreen\nInvoice number: INV-48\nSubtotal: $3\nGrand total: $4\n")
-        data = json.loads(self.cli("--schema", "invoice", "--format", "json", "--stdout", invoice))
-        fields = {item["name"]: item["value"] for item in data["documents"][0]["fields"]}
+        invoice = self.document(
+            "invoice.txt",
+            "Evergreen\nInvoice number: INV-48\nSubtotal: $3\nGrand total: $4\n",
+        )
+        data = json.loads(
+            self.cli("--schema", "invoice", "--format", "json", "--stdout", invoice)
+        )
+        fields = {
+            item["name"]: item["value"] for item in data["documents"][0]["fields"]
+        }
         self.assertEqual(fields["invoice_number"], "INV-48")
         self.assertEqual(fields["total"], "$4")
         table = self.document("table.txt", "Name\tCount\nPear\t2\n")
@@ -93,7 +112,15 @@ class ClipPythonTests(unittest.TestCase):
         primary = self.document("primary.txt", "primary")
         reference = self.document("reference.txt", "reference")
         self.cli("--compare", reference, "--output", reference, primary, expected=1)
-        self.cli("--compare", reference, "--manifest", reference, "--stdout", primary, expected=1)
+        self.cli(
+            "--compare",
+            reference,
+            "--manifest",
+            reference,
+            "--stdout",
+            primary,
+            expected=1,
+        )
         self.assertEqual(reference.read_text(encoding="utf-8"), "reference")
 
     def test_local_search_and_incremental_index(self):
@@ -101,18 +128,31 @@ class ClipPythonTests(unittest.TestCase):
         database = self.folder / "library.sqlite3"
         self.assertIn("Updated 1", self.cli("--index", "--library", database, source))
         self.assertIn("Updated 0", self.cli("--index", "--library", database, source))
-        self.assertIn("periwinkle label", self.cli("--search", "periwinkle", "--library", database))
+        self.assertIn(
+            "periwinkle label",
+            self.cli("--search", "periwinkle", "--library", database),
+        )
 
     def test_remote_rejects_nonpublic_destinations(self):
         for address in ("127.0.0.1", "224.0.0.1", "::1"):
-            with self.subTest(address=address), patch("clipocr.remote.socket.getaddrinfo", return_value=[(None, None, None, None, (address, 443))]):
+            with (
+                self.subTest(address=address),
+                patch(
+                    "clipocr.remote.socket.getaddrinfo",
+                    return_value=[(None, None, None, None, (address, 443))],
+                ),
+            ):
                 with self.assertRaisesRegex(ValueError, "public addresses"):
                     fetch("https://example.test/file.pdf")
 
     def test_template_extracts_fields_and_boxes(self):
-        samples = [Word("Invoice Number:", (0, 0, 120, 15), .98),
-                   Word("INV-48", (140, 0, 200, 15), .99)]
-        result = fields_for(samples, [{"name": "number", "label": "Invoice Number", "words": 1}])
+        samples = [
+            Word("Invoice Number:", (0, 0, 120, 15), 0.98),
+            Word("INV-48", (140, 0, 200, 15), 0.99),
+        ]
+        result = fields_for(
+            samples, [{"name": "number", "label": "Invoice Number", "words": 1}]
+        )
         self.assertEqual(result, [("INV-48", [(140, 0, 200, 15)], "")])
 
 

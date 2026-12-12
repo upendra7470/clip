@@ -4,6 +4,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 from clipocr.editor import tables
 
+
 class TableTests(unittest.TestCase):
     def test_detect_and_review_csv(self):
         rows = tables.detect('Item\tPrice\nTea\t20')

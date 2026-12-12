@@ -25,7 +25,9 @@ class EditorBatchConversionTests(unittest.TestCase):
             self.assertEqual(report(stopped, ".png")["files"][0]["status"], "cancelled")
             cancel.clear()
             results = convert_files([source], output, ".png", cancel=cancel)
-            paths = [Path(path) for path in report(results, ".png")["files"][0]["outputs"]]
+            paths = [
+                Path(path) for path in report(results, ".png")["files"][0]["outputs"]
+            ]
             self.assertEqual(len(paths), 2)
             self.assertTrue(all(path.is_file() for path in paths))
             collision = convert_files([source], output, ".png")

@@ -60,7 +60,9 @@ def positioned(image):
 
 def render(words, layout="auto"):
     rows = []
-    for word in sorted(words, key=lambda item: (item.box[1] + item.box[3], item.box[0])):
+    for word in sorted(
+        words, key=lambda item: (item.box[1] + item.box[3], item.box[0])
+    ):
         center = (word.box[1] + word.box[3]) / 2
         height = max(1, word.box[3] - word.box[1])
         if rows and abs(center - rows[-1][0]) <= height * 0.45:
@@ -69,7 +71,9 @@ def render(words, layout="auto"):
             rows.append((center, [word]))
     if not words:
         return ""
-    char_width = max(1, median((word.box[2] - word.box[0]) / len(word.text) for word in words))
+    char_width = max(
+        1, median((word.box[2] - word.box[0]) / len(word.text) for word in words)
+    )
     origin = min(word.box[0] for word in words)
     lines = []
     for _, row in rows:
@@ -102,7 +106,7 @@ def select_candidate(candidates):
         return sum(len(word.text) for word in words)
 
     def score(words):
-        return sum(len(word.text) * word.confidence ** 2 for word in words)
+        return sum(len(word.text) * word.confidence**2 for word in words)
 
     eligible = [words for words in candidates if size(words) * 2 >= baseline_size]
     return max(eligible, key=score)
@@ -114,7 +118,11 @@ def recognize(image, *, layout="auto", enhance=False, language="auto"):
     image = ImageOps.exif_transpose(image)
     check_image(image)
     baseline = positioned(image)
-    if not enhance and baseline and median(word.confidence for word in baseline) >= 0.75:
+    if (
+        not enhance
+        and baseline
+        and median(word.confidence for word in baseline) >= 0.75
+    ):
         return render(baseline, layout)
     # Keep input orientation for the fast path. Compare retry confidence and coverage.
     grayscale = ImageOps.autocontrast(image.convert("L"))

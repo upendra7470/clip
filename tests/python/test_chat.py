@@ -6,6 +6,7 @@ from clipocr.editor.chat import snapshot
 from clipocr.editor.session import Session
 from clipocr.ai import passages
 
+
 class ChatTests(unittest.TestCase):
     def test_snapshot_uses_edits_and_page_locations(self):
         session = Mock(spec=Session)
@@ -15,7 +16,9 @@ class ChatTests(unittest.TestCase):
         session.suffix = '.pdf'
         session.path = Mock()
         session.path.name = 'report.pdf'
-        session.sections = [Mock(title=f'Page {i+1}', blocks=[None]) for i in range(3)]
+        session.sections = [
+            Mock(title=f'Page {i + 1}', blocks=[None]) for i in range(3)
+        ]
         session.text.side_effect = ['corrected payment Friday', 'cover']
         result = snapshot(session)
         self.assertEqual([item[0]['page'] for item in result], [3, 1])
@@ -25,5 +28,8 @@ class ChatTests(unittest.TestCase):
         self.assertIn('corrected', picked[0]['text'])
 
     def test_late_matching_page_is_retrieved(self):
-        docs = [({'source': 'x', 'page': i}, 'irrelevant' if i < 99 else 'deadline Friday') for i in range(100)]
+        docs = [
+            ({'source': 'x', 'page': i}, 'irrelevant' if i < 99 else 'deadline Friday')
+            for i in range(100)
+        ]
         self.assertEqual(passages(docs, 'deadline')[0]['page'], 99)

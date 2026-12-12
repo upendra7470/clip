@@ -28,35 +28,38 @@ func runConversion(args []string, stdout, stderr io.Writer) int {
 }
 
 func findConversionCommand(args []string) *exec.Cmd {
-	var command *exec.Cmd
 	if explicit := os.Getenv("CLIP_PYTHON"); explicit != "" {
-		command = conversionCommand(explicit, nil, args)
-	} else {
-		if launcher, err := exec.LookPath("clip-python"); err == nil {
-			if resolved, err := filepath.EvalSymlinks(launcher); err == nil {
-				name := "python"
-				if runtime.GOOS == "windows" {
-					name += ".exe"
-				}
-				command = conversionCommand(filepath.Join(filepath.Dir(resolved), name), nil, args)
+		return conversionCommand(explicit, nil, args)
+	}
+
+	// An installed launcher can point into a virtual environment outside PATH.
+	if launcher, err := exec.LookPath("clip-python"); err == nil {
+		if resolved, err := filepath.EvalSymlinks(launcher); err == nil {
+			name := "python"
+			if runtime.GOOS == "windows" {
+				name += ".exe"
 			}
-		}
-		for _, name := range []string{"python3", "python", "py"} {
-			if command != nil {
-				break
+			path := filepath.Join(filepath.Dir(resolved), name)
+			if command := conversionCommand(path, nil, args); command != nil {
+				return command
 			}
-			path, err := exec.LookPath(name)
-			if err != nil {
-				continue
-			}
-			var prefix []string
-			if name == "py" {
-				prefix = []string{"-3"}
-			}
-			command = conversionCommand(path, prefix, args)
 		}
 	}
-	return command
+
+	for _, name := range []string{"python3", "python", "py"} {
+		path, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		var prefix []string
+		if name == "py" {
+			prefix = []string{"-3"}
+		}
+		if command := conversionCommand(path, prefix, args); command != nil {
+			return command
+		}
+	}
+	return nil
 }
 
 func executeConversion(args []string, stdout, stderr io.Writer) int {

@@ -16,13 +16,44 @@ MAX_ARCHIVE = 100 * 1024 * 1024
 MAX_UNITS = 100_000
 IMAGES = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp"}
 ZIP_FORMATS = {".docx", ".pptx", ".xlsx", ".odt", ".ods"}
-SUPPORTED = IMAGES | ZIP_FORMATS | {".pdf", ".ppt", ".txt", ".md", ".markdown", ".html", ".htm", ".rtf", ".csv", ".json", ".xml", ".yaml", ".yml"}
+SUPPORTED = (
+    IMAGES
+    | ZIP_FORMATS
+    | {
+        ".pdf",
+        ".ppt",
+        ".txt",
+        ".md",
+        ".markdown",
+        ".html",
+        ".htm",
+        ".rtf",
+        ".csv",
+        ".json",
+        ".xml",
+        ".yaml",
+        ".yml",
+    }
+)
 UNITS = {
-    ".pdf": "pages", ".ppt": "slides", ".pptx": "slides", ".txt": "lines",
-    ".csv": "rows", ".xlsx": "rows", ".ods": "rows", ".docx": "sections",
-    ".odt": "paragraphs", ".rtf": "paragraphs", ".md": "blocks",
-    ".markdown": "blocks", ".html": "blocks", ".htm": "blocks",
-    ".json": "entries", ".xml": "entries", ".yaml": "values", ".yml": "values",
+    ".pdf": "pages",
+    ".ppt": "slides",
+    ".pptx": "slides",
+    ".txt": "lines",
+    ".csv": "rows",
+    ".xlsx": "rows",
+    ".ods": "rows",
+    ".docx": "sections",
+    ".odt": "paragraphs",
+    ".rtf": "paragraphs",
+    ".md": "blocks",
+    ".markdown": "blocks",
+    ".html": "blocks",
+    ".htm": "blocks",
+    ".json": "entries",
+    ".xml": "entries",
+    ".yaml": "values",
+    ".yml": "values",
 }
 
 
@@ -62,7 +93,10 @@ def validate_file(path):
     if path.suffix.lower() in ZIP_FORMATS:
         with ZipFile(path) as archive:
             entries = archive.infolist()
-            if len(entries) > 10_000 or sum(entry.file_size for entry in entries) > MAX_ARCHIVE:
+            if (
+                len(entries) > 10_000
+                or sum(entry.file_size for entry in entries) > MAX_ARCHIVE
+            ):
                 raise ValueError("document archive exceeds the size or entry limit")
 
 
@@ -92,13 +126,22 @@ def _tag(element, local):
 
 
 def _attr(element, local, default=""):
-    return next((value for key, value in element.attrib.items() if key.rsplit("}", 1)[-1] == local), default)
+    return next(
+        (
+            value
+            for key, value in element.attrib.items()
+            if key.rsplit("}", 1)[-1] == local
+        ),
+        default,
+    )
 
 
 def _odf(path, tables, budget):
     root = _xml_member(path, "content.xml")
     if not tables:
-        return budget.collect("".join(element.itertext()) for element in root.iter() if _tag(element, "p"))
+        return budget.collect(
+            "".join(element.itertext()) for element in root.iter() if _tag(element, "p")
+        )
     rows = budget.units
     for row in root.iter():
         if not _tag(row, "table-row"):
@@ -123,7 +166,19 @@ def _odf(path, tables, budget):
 
 
 class _HTMLText(HTMLParser):
-    blocks = {"p", "br", "li", "tr", "section", "div", "article", "h1", "h2", "h3", "h4"}
+    blocks = {
+        "p",
+        "br",
+        "li",
+        "tr",
+        "section",
+        "div",
+        "article",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+    }
 
     def __init__(self):
         super().__init__()
@@ -151,7 +206,10 @@ def _legacy_slides(path):
     import olefile
     import struct
 
-    with olefile.OleFileIO(path) as ole, ole.openstream("PowerPoint Document") as stream:
+    with (
+        olefile.OleFileIO(path) as ole,
+        ole.openstream("PowerPoint Document") as stream,
+    ):
         raw = read_bounded(stream)
     # Read standard Slide, TextCharsAtom, and TextBytesAtom records.
     slides = []
@@ -196,7 +254,9 @@ def _text_units(path, suffix):
         parser = _HTMLText()
         parser.feed(text)
         parser.close()
-        return [line.strip() for line in "".join(parser.parts).splitlines() if line.strip()]
+        return [
+            line.strip() for line in "".join(parser.parts).splitlines() if line.strip()
+        ]
     if suffix == ".rtf":
         from striprtf.striprtf import rtf_to_text
 
@@ -205,14 +265,26 @@ def _text_units(path, suffix):
         from defusedxml.ElementTree import fromstring
 
         root = fromstring(data)
-        return [ElementTree.tostring(entry, encoding="unicode") for entry in list(root) or [root]]
+        return [
+            ElementTree.tostring(entry, encoding="unicode")
+            for entry in list(root) or [root]
+        ]
     if suffix in {".yaml", ".yml"}:
         import yaml
 
         values = list(yaml.safe_load_all(text))
-        return [yaml.safe_dump(value, allow_unicode=True, sort_keys=False).strip() for value in values]
+        return [
+            yaml.safe_dump(value, allow_unicode=True, sort_keys=False).strip()
+            for value in values
+        ]
     value = json.loads(text)
-    entries = [{key: item} for key, item in value.items()] if isinstance(value, dict) else value if isinstance(value, list) else [value]
+    entries = (
+        [{key: item} for key, item in value.items()]
+        if isinstance(value, dict)
+        else value
+        if isinstance(value, list)
+        else [value]
+    )
     return [json.dumps(item, ensure_ascii=False, indent=2) for item in entries]
 
 
@@ -247,12 +319,23 @@ def _pdf_units(path, spec, layout, enhance, inspect, language, budget):
                             bitmap.close()
                     finally:
                         page.close()
-                text = recognize(image, layout=layout, enhance=enhance, language=language)
+                text = recognize(
+                    image, layout=layout, enhance=enhance, language=language
+                )
             budget.append(text)
         return budget.units
 
 
-def extract(path, spec=None, *, layout="auto", enhance=False, inspect=False, language="auto", max_text=None):
+def extract(
+    path,
+    spec=None,
+    *,
+    layout="auto",
+    enhance=False,
+    inspect=False,
+    language="auto",
+    max_text=None,
+):
     path = Path(path)
     validate_file(path)
     suffix = path.suffix.lower()
@@ -271,17 +354,29 @@ def extract(path, spec=None, *, layout="auto", enhance=False, inspect=False, lan
 
         with Image.open(path) as image:
             check_image(image)
-            return budget.collect([recognize(image, layout=layout, enhance=enhance, language=language)])
+            return budget.collect(
+                [recognize(image, layout=layout, enhance=enhance, language=language)]
+            )
     if suffix == ".docx":
         from docx import Document
         from docx.text.paragraph import Paragraph
 
         parts = Document(path).iter_inner_content()
-        units = budget.collect(part.text if isinstance(part, Paragraph) else "\n".join("\t".join(cell.text for cell in row.cells) for row in part.rows) for part in parts)
+        units = budget.collect(
+            part.text
+            if isinstance(part, Paragraph)
+            else "\n".join(
+                "\t".join(cell.text for cell in row.cells) for row in part.rows
+            )
+            for part in parts
+        )
     elif suffix == ".pptx":
         from pptx import Presentation
 
-        units = budget.collect("\n".join(shape.text for shape in slide.shapes if shape.has_text_frame) for slide in Presentation(str(path)).slides)
+        units = budget.collect(
+            "\n".join(shape.text for shape in slide.shapes if shape.has_text_frame)
+            for slide in Presentation(str(path)).slides
+        )
     elif suffix == ".ppt":
         units = budget.collect(_legacy_slides(path))
     elif suffix == ".xlsx":
@@ -296,7 +391,11 @@ def extract(path, spec=None, *, layout="auto", enhance=False, inspect=False, lan
                 for row in sheet.iter_rows(values_only=True):
                     if len(units) >= MAX_UNITS:
                         raise ValueError("spreadsheet exceeds the supported row count")
-                    budget.append("\t".join("" if value is None else str(value) for value in row).rstrip("\t"))
+                    budget.append(
+                        "\t".join(
+                            "" if value is None else str(value) for value in row
+                        ).rstrip("\t")
+                    )
         finally:
             book.close()
     elif suffix in {".ods", ".odt"}:
