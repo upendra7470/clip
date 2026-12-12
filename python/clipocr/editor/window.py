@@ -76,6 +76,8 @@ class Editor:
         tk.Frame(top, bg=LINE, width=1, height=24).pack(side="left", padx=(0, 16))
         self.filename = self.label(top, "", 11, bg=WHITE)
         self.filename.pack(side="left", fill="x", expand=True, anchor="w")
+        self.workflow_button = ttk.Button(top, text="Scan workflow", command=self.scan_workflow)
+        self.workflow_button.pack(side="right", padx=(8, 0))
         self.open_button = ttk.Button(top, text="Open file", command=self.pick_file)
         self.open_button.pack(side="right")
         ttk.Button(top, text="Library", command=self.library_menu).pack(side="right", padx=(0, 8))
@@ -619,6 +621,12 @@ class Editor:
         from .chat import ChatWindow
         ChatWindow(self)
 
+    def scan_workflow(self):
+        if self.busy:
+            return
+        from .workflow import show
+        show(self)
+
     def redact_pdf(self):
         if self.busy or not self.session:
             return
@@ -704,10 +712,8 @@ class Editor:
         menu = tk.Menu(self.root, tearoff=False)
         if session.suffix == ".pdf":
             menu.add_command(label="Redact PDF regions…", command=self.redact_pdf)
-        if session.scan:
-            menu.add_command(label="Searchable PDF", command=lambda: self.save_dialog("pdf"))
-        menu.add_command(label="Editable Word document", command=lambda: self.save_dialog("word"))
-        menu.add_command(label="Plain text", command=lambda: self.save_dialog("text"))
+        from .export_preview import show
+        menu.add_command(label="Preview and choose format…", command=lambda: show(self))
         menu.tk_popup(self.export_button.winfo_rootx(),
                       self.export_button.winfo_rooty() + self.export_button.winfo_height())
 

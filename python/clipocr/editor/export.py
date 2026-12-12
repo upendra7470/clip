@@ -70,6 +70,15 @@ def _searchable_pdf(session, target):
     write_output(target, stream.getbuffer())
 
 
+def formats_for(session):
+    formats = [("word", "Editable Word document (.docx)"), ("text", "Plain text (.txt)")]
+    if session.scan:
+        formats.insert(0, ("pdf", "Searchable PDF (.pdf)"))
+    if session.native:
+        formats.insert(0, ("native", f"Edited copy ({session.suffix})"))
+    return formats
+
+
 def save(session, target, kind):
     target = session.checked_destination(target)
     if kind == "native":
