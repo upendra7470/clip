@@ -11,6 +11,7 @@ class BatchWindow:
     def __init__(self, editor, paths):
         self.editor, self.paths = editor, list(paths)
         self.results = []
+        self.rows = {}
         self.cancel = Event()
         self.window = tk.Toplevel(editor.root)
         self.window.title('Batch processing')
@@ -21,7 +22,11 @@ class BatchWindow:
         self.format, self.output = tk.StringVar(value='text'), tk.StringVar()
         options = ttk.Frame(self.window)
         options.pack(fill='x', padx=10, pady=10)
-        ttk.Combobox(options, textvariable=self.format, values=('text','markdown','json','docx'), state='readonly', width=12).pack(side='left')
+        formats = ('text', 'markdown', 'json', 'docx') + tuple(
+            f'Convert to {ext}' for ext in sorted(batch.TARGETS)
+        )
+        ttk.Combobox(options, textvariable=self.format, values=formats,
+                     state='readonly', width=20).pack(side='left')
         ttk.Entry(options, textvariable=self.output).pack(side='left', expand=True, fill='x', padx=8)
         ttk.Button(options, text='Output folder', command=self.folder).pack(side='left')
         self.tree = ttk.Treeview(self.window, columns=('source','status'), show='headings')
@@ -54,13 +59,23 @@ class BatchWindow:
         if not retry:
             self.results = []
             self.tree.delete(*self.tree.get_children())
+            self.rows.clear()
         self.last_options = (format, str(Path(output).resolve()))
         def work():
-            return batch.process(paths, output, lambda *event: events.put(event), format=format, cancel=self.cancel)
+            progress = lambda *event: events.put(event)
+            if format.startswith('Convert to '):
+                return batch.convert_files(paths, output, format.removeprefix('Convert to '),
+                                           progress, cancel=self.cancel)
+            return batch.process(paths, output, progress, format=format, cancel=self.cancel)
         def drain():
             while not events.empty():
                 number, total, (source, target, error) = events.get_nowait()
-                self.tree.insert('', 'end', values=(str(source), error or 'Saved'))
+                paths = batch.output_paths(target)
+                values = (str(source), error or f'Saved {len(paths)} file(s)')
+                if source in self.rows:
+                    self.tree.item(self.rows[source], values=values)
+                else:
+                    self.rows[source] = self.tree.insert('', 'end', values=values)
                 self.status.set(f'{number}/{total} processed')
         def poll():
             drain()
@@ -70,7 +85,7 @@ class BatchWindow:
             merged = {str(s): (s,o,e) for s,o,e in self.results}
             merged.update({str(s):(s,o,e) for s,o,e in results})
             self.results = list(merged.values())
-            self.status.set(f"Saved {sum(e is None for _,_,e in self.results)} of {len(self.results)} files. Cancellation takes effect between extraction and writing.")
+            self.status.set(f"Saved {sum(e is None for _,_,e in self.results)} of {len(self.results)} files. Cancellation may wait for the current conversion to finish.")
         self.editor.run_job(work, done, 'Processing batch…')
         self.window.after(80, poll)
 
@@ -80,7 +95,7 @@ class BatchWindow:
         if not target: return
         try:
             path = Path(target)
-            protected = [p for source, output, _ in self.results for p in (source, output) if p]
+            protected = [p for source, output, _ in self.results for p in (source, *batch.output_paths(output))]
             if any(path.resolve() == p.resolve() or (path.exists() and path.samefile(p)) for p in protected):
                 raise ValueError('Choose a report path different from the input and output files.')
             write_output(path, json_output(batch.report(self.results, self.last_options[0])))
