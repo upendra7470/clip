@@ -57,3 +57,5 @@ clip --convert-batch --format docx --output-dir converted "notes 1.pdf" "notes 2
 Clip reports progress and failures to stderr. A failed file does not prevent the remaining inputs from running. Press Ctrl+C to stop. Files completed before cancellation remain available, and an existing destination is never overwritten. Use distinct input names when their stems would produce the same destination.
 
 PDF-to-Word uses a layout heuristic for aligned numeric tables and preserves spacing for other aligned text. Check the Word output against the source when reading order or exact layout matters.
+
+For PDF-to-Word, Clip reads sufficiently aligned two-column prose down the left column before the right. When layout may need review, the command reports the affected source page. Numeric tables still use editable Word cells. Compare the result against the original PDF before relying on reading order.
