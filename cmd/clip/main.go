@@ -85,6 +85,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				return 1
 			}
 			return conversionRunner(args, stdout, stderr)
+		case "doctor":
+			return runDoctor(args[1:], stdout, stderr)
 		case "update":
 			return runUpdate(args[1:], stdout, stderr)
 		case "--review", "-review":
@@ -1607,6 +1609,7 @@ Common options
   --ocr-status         Check the bundled OCR engine
   --version            Show the installed version
   -h, --help           Show this guide
+  doctor               Show executable, OCR, and conversion setup
   --convert IN to OUT  Convert a file and save it (requires Python engines)
   --conversions        List supported input and output formats
   --help-all           List every option and its default where applicable

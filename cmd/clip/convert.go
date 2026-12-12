@@ -27,14 +27,10 @@ func runConversion(args []string, stdout, stderr io.Writer) int {
 	return conversionRunner(append([]string{"--convert"}, args...), stdout, stderr)
 }
 
-func executeConversion(args []string, stdout, stderr io.Writer) int {
+func findConversionCommand(args []string) *exec.Cmd {
 	var command *exec.Cmd
 	if explicit := os.Getenv("CLIP_PYTHON"); explicit != "" {
 		command = conversionCommand(explicit, nil, args)
-		if command == nil {
-			fmt.Fprintln(stderr, "CLIP_PYTHON must point to Python 3.11–3.13 with clip-ocr-python 0.2 or newer in the 0.x series installed.")
-			return 1
-		}
 	} else {
 		if launcher, err := exec.LookPath("clip-python"); err == nil {
 			if resolved, err := filepath.EvalSymlinks(launcher); err == nil {
@@ -60,8 +56,13 @@ func executeConversion(args []string, stdout, stderr io.Writer) int {
 			command = conversionCommand(path, prefix, args)
 		}
 	}
+	return command
+}
+
+func executeConversion(args []string, stdout, stderr io.Writer) int {
+	command := findConversionCommand(args)
 	if command == nil {
-		fmt.Fprintln(stderr, "Conversion requires Clip's Python package (Python 3.11–3.13). Install it in a virtual environment and set CLIP_PYTHON to that environment's Python executable. See docs/CONVERSION.md.")
+		fmt.Fprintln(stderr, "Conversion requires clip-ocr-python 0.2+ (0.x) on Python 3.11–3.13. Set CLIP_PYTHON to the virtual environment's Python executable. See docs/CONVERSION.md.")
 		return 1
 	}
 	command.Stdout = stdout
