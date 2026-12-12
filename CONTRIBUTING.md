@@ -13,6 +13,20 @@ make test        # run the test suite
 
 Requirements: Go 1.26+ (see `go.mod`).
 
+## Where to start
+
+Start in `cmd/clip/main.go` to follow a Go CLI invocation. The command
+selects a parser, extracts document text, then sends the result to stdout,
+a file, or the clipboard. Built-in formats are registered in
+`cmd/clip/parsers.go`. Output and manifest handling lives in
+`cmd/clip/document_output.go`.
+
+File conversion crosses from Go into `python/clipocr/convert.py`. Follow
+`convert()` to see how Clip validates the source, stages the result, and
+publishes completed files. The desktop editor starts in
+`python/clipocr/editor/window.py`. The window handles controls and background
+jobs, while the session tracks the open document and edits.
+
 ## Project Layout
 
 ```

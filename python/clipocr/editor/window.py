@@ -61,7 +61,17 @@ class Editor:
         self.root.bind(f"<{modifier}-plus>", lambda event: self.zoom_text(1))
         self.root.bind(f"<{modifier}-minus>", lambda event: self.zoom_text(-1))
         self.root.bind(f"<{modifier}-0>", lambda event: self.zoom_text(0))
-        style = ttk.Style(root)
+        self.configure_styles()
+        self.build_toolbar()
+        self.build_status_bar()
+        drop_area = self.build_welcome()
+        self.build_workspace()
+        self.welcome.pack(fill="both", expand=True)
+        self.set_buttons()
+        self.enable_file_drop(drop_area)
+
+    def configure_styles(self):
+        style = ttk.Style(self.root)
         style.theme_use("clam")
         style.configure(
             "TButton",
@@ -87,6 +97,8 @@ class Editor:
             "Editor.Horizontal.TProgressbar", background=ACCENT, troughcolor=LINE
         )
 
+    def build_toolbar(self):
+        root = self.root
         top = tk.Frame(root, bg=WHITE, padx=22, pady=13)
         top.pack(fill="x")
         self.label(top, "Clip Editor", 16, bold=True, bg=WHITE).pack(
@@ -115,6 +127,8 @@ class Editor:
         self.save_button.pack(side="right", padx=(0, 8))
         tk.Frame(root, bg=LINE, height=1).pack(fill="x")
 
+    def build_status_bar(self):
+        root = self.root
         bottom = tk.Frame(
             root,
             bg=WHITE,
@@ -135,6 +149,8 @@ class Editor:
         self.progress.pack(side="right")
         self.progress.pack_forget()
 
+    def build_welcome(self):
+        root = self.root
         self.host = tk.Frame(root, bg=PAPER)
         self.host.pack(fill="both", expand=True)
         self.welcome = tk.Frame(self.host, bg=PAPER)
@@ -166,6 +182,9 @@ class Editor:
             intro, text="Choose a file", style="Primary.TButton", command=self.pick_file
         ).pack(anchor="w")
 
+        return intro
+
+    def build_workspace(self):
         self.workspace = tk.Frame(self.host, bg=PAPER)
         sidebar = tk.Frame(self.workspace, bg=PAPER, width=236, padx=14, pady=18)
         sidebar.pack(side="left", fill="y")
@@ -287,8 +306,9 @@ class Editor:
         self.editor.tag_configure("found", background="#fbebac")
         self.notes = self.label(edit_pane, "", 10, muted=True, bg=WHITE)
         self.notes.pack(fill="x", padx=22, pady=(0, 12))
-        self.welcome.pack(fill="both", expand=True)
-        self.set_buttons()
+
+    def enable_file_drop(self, intro):
+        root = self.root
         if hasattr(root, "drop_target_register"):
             from tkinterdnd2 import DND_FILES
 
