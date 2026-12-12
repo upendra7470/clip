@@ -704,10 +704,8 @@ class Editor:
         menu = tk.Menu(self.root, tearoff=False)
         if session.suffix == ".pdf":
             menu.add_command(label="Redact PDF regions…", command=self.redact_pdf)
-        if session.scan:
-            menu.add_command(label="Searchable PDF", command=lambda: self.save_dialog("pdf"))
-        menu.add_command(label="Editable Word document", command=lambda: self.save_dialog("word"))
-        menu.add_command(label="Plain text", command=lambda: self.save_dialog("text"))
+        from .export_preview import show
+        menu.add_command(label="Preview and choose format…", command=lambda: show(self))
         menu.tk_popup(self.export_button.winfo_rootx(),
                       self.export_button.winfo_rooty() + self.export_button.winfo_height())
 
