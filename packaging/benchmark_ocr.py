@@ -2,6 +2,9 @@
 
 import argparse
 import json
+from io import BytesIO
+import shutil
+import subprocess
 from pathlib import Path
 from time import perf_counter
 import unicodedata
@@ -53,11 +56,49 @@ def evaluate(manifest, engine=recognize):
     return {"samples": rows, "groups": groups}
 
 
+def tesseract_engine(language):
+    executable = shutil.which("tesseract")
+    if not executable:
+        raise ValueError("Install Tesseract to benchmark the alternate engine.")
+    languages = subprocess.run([executable, "--list-langs"], check=True, capture_output=True,
+                               text=True, timeout=15).stdout.splitlines()
+    missing = set(language.split("+")) - {line.strip() for line in languages}
+    if missing:
+        raise ValueError("Missing Tesseract language data: " + ", ".join(sorted(missing)))
+
+    def read(image):
+        from PIL import ImageOps
+        from clipocr.scan import check_image
+
+        check_image(image)
+        data = BytesIO()
+        ImageOps.exif_transpose(image).convert("RGB").save(data, format="PNG")
+        result = subprocess.run(
+            [executable, "stdin", "stdout", "-l", language, "--psm", "6"],
+            input=data.getvalue(), capture_output=True, timeout=60, check=True,
+        )
+        return result.stdout.decode("utf-8")
+
+    return read
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
+    parser.add_argument("--compare-tesseract", choices=("eng", "tel", "eng+tel"))
     args = parser.parse_args()
-    print(json.dumps(evaluate(args.manifest), ensure_ascii=False, indent=2))
+    if args.compare_tesseract:
+        try:
+            alternate = tesseract_engine(args.compare_tesseract)
+        except ValueError as error:
+            parser.error(str(error))
+        result = {
+            "bundled": evaluate(args.manifest),
+            f"tesseract:{args.compare_tesseract}": evaluate(args.manifest, alternate),
+        }
+    else:
+        result = evaluate(args.manifest)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

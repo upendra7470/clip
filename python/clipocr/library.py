@@ -25,14 +25,14 @@ def config_dir():
     return path
 
 
-def input_files(path, recursive=False):
+def input_files(path, recursive=False, *, supported=SUPPORTED):
     path = Path(path)
     if not path.is_dir():
         return [path]
     items = path.rglob("*") if recursive else path.iterdir()
     files = []
     for file in items:
-        if not file.is_symlink() and file.suffix.lower() in SUPPORTED and file.is_file():
+        if not file.is_symlink() and file.suffix.lower() in supported and file.is_file():
             files.append(file)
             if len(files) > MAX_FILES:
                 raise ValueError(f"batch exceeds the {MAX_FILES}-file limit")

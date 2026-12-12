@@ -7,16 +7,17 @@ import json
 from ..reports import format_documents
 
 from ..documents import SUPPORTED, extract
+from ..convert import INPUTS, TARGETS, convert
 from ..library import MAX_FILES, input_files
 
 
-def collect(paths):
+def collect(paths, supported=SUPPORTED):
     files = []
     seen = set()
     for path in paths:
-        for item in input_files(path, recursive=True):
+        for item in input_files(path, recursive=True, supported=supported):
             item = Path(item)
-            if item.is_symlink() or item.suffix.lower() not in SUPPORTED or not item.is_file():
+            if item.is_symlink() or item.suffix.lower() not in supported or not item.is_file():
                 raise ValueError(f"Unsupported or missing file: {item}")
             resolved = item.resolve()
             if resolved not in seen:
@@ -77,9 +78,42 @@ def process(paths, output, progress=lambda *_: None, extractor=extract, *, forma
     return results
 
 
+def convert_files(paths, output, extension, progress=lambda *_: None, *, cancel=None):
+    """Convert source files with the same engine and no-overwrite behavior as the CLI."""
+    if extension not in TARGETS:
+        raise ValueError("Choose a supported conversion format.")
+    files = collect(paths, INPUTS)
+    directory = Path(output).resolve()
+    if not directory.is_dir():
+        raise ValueError("Choose an existing output folder.")
+    results = []
+    for number, source in enumerate(files, 1):
+        if cancel is not None and cancel.is_set():
+            result = (source, None, "Cancelled")
+        else:
+            fingerprint = hashlib.sha256(os.fsencode(source)).hexdigest()[:12]
+            target = directory / f"{fingerprint}-{source.stem[:80]}{extension}"
+            try:
+                outputs = tuple(convert(source, target))
+                result = (source, outputs, None)
+            except Exception as error:
+                result = (source, None, str(error))
+        results.append(result)
+        progress(number, len(files), result)
+    return results
+
+
+def output_paths(output):
+    if output is None:
+        return ()
+    return output if isinstance(output, tuple) else (output,)
+
+
 def report(results, format):
     return {'format': format, 'files': [
-        {'source': str(source), 'output': str(output) if output else None,
+        { 'source': str(source),
+         'output': str(output_paths(output)[0]) if output else None,
+         'outputs': [str(path) for path in output_paths(output)],
          'status': 'cancelled' if error == 'Cancelled' else 'failed' if error else 'saved',
          'error': error}
         for source, output, error in results]}
