@@ -33,7 +33,9 @@ def make_searchable(source, destination):
                     if target.extract_text().strip():
                         continue
                     if target.rotation:
-                        raise ValueError(f"scan page {index + 1} is rotated in PDF metadata")
+                        raise ValueError(
+                            f"scan page {index + 1} is rotated in PDF metadata"
+                        )
                     page = raster[index]
                     try:
                         width, height = page.get_size()
@@ -55,7 +57,10 @@ def make_searchable(source, destination):
                     for word in words:
                         left, top, _, bottom = word.box
                         font_size = max(1, (bottom - top) * height / pixels[1])
-                        text = canvas.beginText(left * width / pixels[0], height - bottom * height / pixels[1])
+                        text = canvas.beginText(
+                            left * width / pixels[0],
+                            height - bottom * height / pixels[1],
+                        )
                         text.setTextRenderMode(3)
                         text.setFont("Helvetica", font_size)
                         text.textOut(word.text)

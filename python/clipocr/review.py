@@ -33,9 +33,16 @@ def review(source, batch, layout, enhance):
             identity.update(hashlib.sha256(image.tobytes()).digest())
             identity.update(text.encode("utf-8") + b"\0")
             image.thumbnail((660, 500))
-            pages.append({"name": path.name, "number": number, "image": image, "text": text,
-                          "flagged": quality([(path.name, text)])["overall_score"] < 80,
-                          "reviewed": False})
+            pages.append(
+                {
+                    "name": path.name,
+                    "number": number,
+                    "image": image,
+                    "text": text,
+                    "flagged": quality([(path.name, text)])["overall_score"] < 80,
+                    "reviewed": False,
+                }
+            )
     if not pages:
         raise ValueError("no pages to review")
     root = tk.Tk()
@@ -46,7 +53,11 @@ def review(source, batch, layout, enhance):
     root.rowconfigure(2, weight=1)
     navigation = ttk.Frame(root, padding=12)
     navigation.grid(row=0, column=0, columnspan=2, sticky="ew")
-    instructions = ttk.Label(root, text="Compare the scan with extracted text and edit before exporting.", padding=(12, 0, 12, 10))
+    instructions = ttk.Label(
+        root,
+        text="Compare the scan with extracted text and edit before exporting.",
+        padding=(12, 0, 12, 10),
+    )
     instructions.grid(row=1, column=0, columnspan=2, sticky="w")
     preview = ttk.Label(root, anchor="center")
     preview.grid(row=2, column=0, sticky="nsew", padx=12, pady=8)
@@ -65,7 +76,8 @@ def review(source, batch, layout, enhance):
     def refresh():
         page = pages[current]
         chooser["values"] = [
-            f'{item["name"]} · Page {item["number"]}' + (" · Needs review" if item["flagged"] and not item["reviewed"] else "")
+            f'{item["name"]} · Page {item["number"]}'
+            + (" · Needs review" if item["flagged"] and not item["reviewed"] else "")
             for item in pages
         ]
         chooser.current(current)
@@ -95,18 +107,35 @@ def review(source, batch, layout, enhance):
     def save(kind):
         store()
         extension = "." + kind
-        target = filedialog.asksaveasfilename(defaultextension=extension, filetypes=[(kind.upper(), "*" + extension)])
+        target = filedialog.asksaveasfilename(
+            defaultextension=extension, filetypes=[(kind.upper(), "*" + extension)]
+        )
         if not target:
             return
         if kind == "json":
-            data = json_output({"source": identity.hexdigest(), "page": current,
-                                "pages": [{key: page[key] for key in ("text", "reviewed")} for page in pages]})
+            data = json_output(
+                {
+                    "source": identity.hexdigest(),
+                    "page": current,
+                    "pages": [
+                        {key: page[key] for key in ("text", "reviewed")}
+                        for page in pages
+                    ],
+                }
+            )
         elif kind == "csv":
-            data = csv_output(["source", "page", "line", "text"],
-                              ((page["name"], page["number"], index, line)
-                               for page in pages for index, line in enumerate(page["text"].splitlines(), 1)))
+            data = csv_output(
+                ["source", "page", "line", "text"],
+                (
+                    (page["name"], page["number"], index, line)
+                    for page in pages
+                    for index, line in enumerate(page["text"].splitlines(), 1)
+                ),
+            )
         elif kind == "md":
-            data = "\n\n".join(f'## Page {page["number"]}\n\n{page["text"]}' for page in pages)
+            data = "\n\n".join(
+                f'## Page {page["number"]}\n\n{page["text"]}' for page in pages
+            )
         else:
             data = "\n\n".join(page["text"] for page in pages)
         try:
@@ -116,7 +145,9 @@ def review(source, batch, layout, enhance):
 
     def restore():
         nonlocal current
-        selected = filedialog.askopenfilename(filetypes=[("Clip Python session", "*.json")])
+        selected = filedialog.askopenfilename(
+            filetypes=[("Clip Python session", "*.json")]
+        )
         if not selected:
             return
         try:
@@ -124,12 +155,23 @@ def review(source, batch, layout, enhance):
             if not isinstance(data, dict) or data.get("source") != identity.hexdigest():
                 raise ValueError("this session belongs to a different report")
             index, values = data.get("page"), data.get("pages")
-            if (type(index) is not int or not 0 <= index < len(pages) or not isinstance(values, list)
-                    or len(values) != len(pages) or any(not isinstance(value, dict)
-                    or not isinstance(value.get("text"), str) or type(value.get("reviewed")) is not bool
-                    for value in values)):
+            if (
+                type(index) is not int
+                or not 0 <= index < len(pages)
+                or not isinstance(values, list)
+                or len(values) != len(pages)
+                or any(
+                    not isinstance(value, dict)
+                    or not isinstance(value.get("text"), str)
+                    or type(value.get("reviewed")) is not bool
+                    for value in values
+                )
+            ):
                 raise ValueError("invalid session data")
-            if not messagebox.askokcancel("Resume session", "Replace edits in the current window with the saved session?"):
+            if not messagebox.askokcancel(
+                "Resume session",
+                "Replace edits in the current window with the saved session?",
+            ):
                 return
             for page, value in zip(pages, values):
                 page.update(text=value["text"], reviewed=value["reviewed"])
@@ -139,14 +181,27 @@ def review(source, batch, layout, enhance):
             messagebox.showerror("Could not restore session", str(error))
 
     chooser.bind("<<ComboboxSelected>>", lambda _: switch(chooser.current()))
-    ttk.Button(navigation, text="Previous", command=lambda: switch(current - 1)).pack(side="left")
-    ttk.Button(navigation, text="Next", command=lambda: switch(current + 1)).pack(side="left")
+    ttk.Button(navigation, text="Previous", command=lambda: switch(current - 1)).pack(
+        side="left"
+    )
+    ttk.Button(navigation, text="Next", command=lambda: switch(current + 1)).pack(
+        side="left"
+    )
     ttk.Button(navigation, text="Next flagged", command=flagged).pack(side="left")
-    ttk.Checkbutton(navigation, text="Mark reviewed", variable=checked).pack(side="left", padx=8)
+    ttk.Checkbutton(navigation, text="Mark reviewed", variable=checked).pack(
+        side="left", padx=8
+    )
     actions = ttk.Frame(root, padding=12)
     actions.grid(row=3, column=0, columnspan=2, sticky="ew")
-    for label, extension in (("Export text", "txt"), ("Markdown", "md"), ("CSV", "csv"), ("Save session", "json")):
-        ttk.Button(actions, text=label, command=lambda kind=extension: save(kind)).pack(side="left", padx=(0, 6))
+    for label, extension in (
+        ("Export text", "txt"),
+        ("Markdown", "md"),
+        ("CSV", "csv"),
+        ("Save session", "json"),
+    ):
+        ttk.Button(actions, text=label, command=lambda kind=extension: save(kind)).pack(
+            side="left", padx=(0, 6)
+        )
     ttk.Button(actions, text="Resume session", command=restore).pack(side="left")
     ttk.Label(actions, textvariable=status).pack(side="right")
     current = next((index for index, page in enumerate(pages) if page["flagged"]), 0)

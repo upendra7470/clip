@@ -3,6 +3,7 @@ from unittest.mock import Mock, patch
 from clipocr.editor.window import Editor
 from clipocr.reports import sensitive
 
+
 class PrivacyTests(unittest.TestCase):
     def test_masking_retains_other_text(self):
         text = 'Email alice@example.com and call later.'

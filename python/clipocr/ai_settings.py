@@ -1,4 +1,5 @@
 """Non-secret provider preferences; API keys remain in the environment."""
+
 from .library import config_dir, read_json
 from .reports import write_output, json_output
 from .ai import endpoint
@@ -16,7 +17,11 @@ def load():
 
 
 def validate(data):
-    if not isinstance(data, dict) or set(data) != set(DEFAULTS) or not all(isinstance(v, str) for v in data.values()):
+    if (
+        not isinstance(data, dict)
+        or set(data) != set(DEFAULTS)
+        or not all(isinstance(v, str) for v in data.values())
+    ):
         raise ValueError('Invalid AI settings file.')
     endpoint(data['provider'], data['url'])
     if len(data['model']) > 200:

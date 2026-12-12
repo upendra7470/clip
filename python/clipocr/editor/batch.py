@@ -1,4 +1,5 @@
 """Batch extraction to new text files, with per-file results."""
+
 from pathlib import Path
 import hashlib
 import os
@@ -17,7 +18,11 @@ def collect(paths, supported=SUPPORTED):
     for path in paths:
         for item in input_files(path, recursive=True, supported=supported):
             item = Path(item)
-            if item.is_symlink() or item.suffix.lower() not in supported or not item.is_file():
+            if (
+                item.is_symlink()
+                or item.suffix.lower() not in supported
+                or not item.is_file()
+            ):
                 raise ValueError(f"Unsupported or missing file: {item}")
             resolved = item.resolve()
             if resolved not in seen:
@@ -30,7 +35,15 @@ def collect(paths, supported=SUPPORTED):
     return sorted(files)
 
 
-def process(paths, output, progress=lambda *_: None, extractor=extract, *, format="text", cancel=None):
+def process(
+    paths,
+    output,
+    progress=lambda *_: None,
+    extractor=extract,
+    *,
+    format="text",
+    cancel=None,
+):
     """Create separate UTF-8 files; never replace an existing file."""
     if format not in {"text", "markdown", "json", "docx"}:
         raise ValueError("Choose text, markdown, json, or docx.")
@@ -38,10 +51,17 @@ def process(paths, output, progress=lambda *_: None, extractor=extract, *, forma
     directory = Path(output).resolve()
     if not directory.is_dir():
         raise ValueError("Choose an existing output folder.")
-    extension = {"text": ".txt", "markdown": ".md", "json": ".json", "docx": ".docx"}[format]
+    extension = {"text": ".txt", "markdown": ".md", "json": ".json", "docx": ".docx"}[
+        format
+    ]
     results = []
     for number, path in enumerate(files, 1):
-        name = hashlib.sha256(os.fsencode(path)).hexdigest()[:12] + "-" + path.stem[:80] + extension
+        name = (
+            hashlib.sha256(os.fsencode(path)).hexdigest()[:12]
+            + "-"
+            + path.stem[:80]
+            + extension
+        )
         target = directory / name
         try:
             if cancel is not None and cancel.is_set():
@@ -49,6 +69,7 @@ def process(paths, output, progress=lambda *_: None, extractor=extract, *, forma
             text = "\n".join(extractor(path))
             if format == 'docx':
                 from docx import Document
+
                 document = Document()
                 for line in text.splitlines():
                     document.add_paragraph(line)
@@ -110,10 +131,20 @@ def output_paths(output):
 
 
 def report(results, format):
-    return {'format': format, 'files': [
-        { 'source': str(source),
-         'output': str(output_paths(output)[0]) if output else None,
-         'outputs': [str(path) for path in output_paths(output)],
-         'status': 'cancelled' if error == 'Cancelled' else 'failed' if error else 'saved',
-         'error': error}
-        for source, output, error in results]}
+    return {
+        'format': format,
+        'files': [
+            {
+                'source': str(source),
+                'output': str(output_paths(output)[0]) if output else None,
+                'outputs': [str(path) for path in output_paths(output)],
+                'status': 'cancelled'
+                if error == 'Cancelled'
+                else 'failed'
+                if error
+                else 'saved',
+                'error': error,
+            }
+            for source, output, error in results
+        ],
+    }

@@ -19,8 +19,13 @@ def edit_distance(expected, actual):
     for index, left in enumerate(expected, 1):
         row = [index]
         for column, right in enumerate(actual, 1):
-            row.append(min(row[-1] + 1, previous[column] + 1,
-                           previous[column - 1] + (left != right)))
+            row.append(
+                min(
+                    row[-1] + 1,
+                    previous[column] + 1,
+                    previous[column - 1] + (left != right),
+                )
+            )
         previous = row
     return previous[-1]
 
@@ -45,14 +50,25 @@ def evaluate(manifest, engine=recognize):
         if len(result) > 8000:
             raise ValueError(f"OCR result is too long to score: {sample['image']}")
         edits = edit_distance(reference, result)
-        rows.append({"image": sample["image"], "group": sample["group"], "characters": len(reference),
-                     "edits": edits, "cer": edits / len(reference), "seconds": round(elapsed, 3)})
+        rows.append(
+            {
+                "image": sample["image"],
+                "group": sample["group"],
+                "characters": len(reference),
+                "edits": edits,
+                "cer": edits / len(reference),
+                "seconds": round(elapsed, 3),
+            }
+        )
 
     groups = {}
     for group in sorted({row["group"] for row in rows}):
         matching = [row for row in rows if row["group"] == group]
-        groups[group] = {"samples": len(matching),
-                         "cer": sum(row["edits"] for row in matching) / sum(row["characters"] for row in matching)}
+        groups[group] = {
+            "samples": len(matching),
+            "cer": sum(row["edits"] for row in matching)
+            / sum(row["characters"] for row in matching),
+        }
     return {"samples": rows, "groups": groups}
 
 
@@ -60,11 +76,18 @@ def tesseract_engine(language):
     executable = shutil.which("tesseract")
     if not executable:
         raise ValueError("Install Tesseract to benchmark the alternate engine.")
-    languages = subprocess.run([executable, "--list-langs"], check=True, capture_output=True,
-                               text=True, timeout=15).stdout.splitlines()
+    languages = subprocess.run(
+        [executable, "--list-langs"],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    ).stdout.splitlines()
     missing = set(language.split("+")) - {line.strip() for line in languages}
     if missing:
-        raise ValueError("Missing Tesseract language data: " + ", ".join(sorted(missing)))
+        raise ValueError(
+            "Missing Tesseract language data: " + ", ".join(sorted(missing))
+        )
 
     def read(image):
         from PIL import ImageOps
@@ -75,7 +98,10 @@ def tesseract_engine(language):
         ImageOps.exif_transpose(image).convert("RGB").save(data, format="PNG")
         result = subprocess.run(
             [executable, "stdin", "stdout", "-l", language, "--psm", "6"],
-            input=data.getvalue(), capture_output=True, timeout=60, check=True,
+            input=data.getvalue(),
+            capture_output=True,
+            timeout=60,
+            check=True,
         )
         return result.stdout.decode("utf-8")
 

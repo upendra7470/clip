@@ -64,8 +64,10 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(reopened.order, [2, 0])
         target = self.folder / "edited.pdf"
         export.save(reopened, target, "pdf")
-        self.assertEqual([page.extract_text().strip() for page in PdfReader(target).pages],
-                         ["Third page edited", "First page edited"])
+        self.assertEqual(
+            [page.extract_text().strip() for page in PdfReader(target).pages],
+            ["Third page edited", "First page edited"],
+        )
 
     def test_word_preserves_unchanged_formatting_and_images(self):
         source = self.folder / "styled.docx"
@@ -144,7 +146,9 @@ class EditorTests(unittest.TestCase):
             export.save(session, copies, "native")
         self.assertEqual(copies.read_bytes(), b"Revised\r\n")
 
-    @unittest.skipUnless(os.environ.get("CLIP_EDITOR_GUI_TEST"), "requires a graphical session")
+    @unittest.skipUnless(
+        os.environ.get("CLIP_EDITOR_GUI_TEST"), "requires a graphical session"
+    )
     def test_window_opens_scan_and_exports_via_save_dialog(self):
         from tkinterdnd2 import TkinterDnD
 
@@ -158,7 +162,7 @@ class EditorTests(unittest.TestCase):
             deadline = time.monotonic() + 30
             while editor.busy and time.monotonic() < deadline:
                 root.update()
-                time.sleep(.015)
+                time.sleep(0.015)
             root.update()
             self.assertFalse(editor.busy)
 
@@ -169,7 +173,12 @@ class EditorTests(unittest.TestCase):
         editor.editor.delete("1.0", "end")
         editor.editor.insert("1.0", "Edited through the desktop")
         output = self.folder / "saved.pdf"
-        with patch("clipocr.editor.window.filedialog.asksaveasfilename", return_value=str(output)):
+        with patch(
+            "clipocr.editor.window.filedialog.asksaveasfilename",
+            return_value=str(output),
+        ):
             editor.save_primary()
             wait()
-        self.assertIn("Edited through the desktop", PdfReader(output).pages[0].extract_text())
+        self.assertIn(
+            "Edited through the desktop", PdfReader(output).pages[0].extract_text()
+        )

@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 from clipocr.editor.batch import collect, process
 
+
 class BatchTests(unittest.TestCase):
     def test_batch_continues_after_failure_and_never_overwrites(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -13,10 +14,12 @@ class BatchTests(unittest.TestCase):
             out = root / 'out'
             out.mkdir()
             progress = []
+
             def extract(path):
                 if path == b.resolve():
                     raise ValueError('bad document')
                 return [path.read_text()]
+
             result = process([a, b], out, lambda *item: progress.append(item), extract)
             self.assertEqual(result[0][1].read_text(), 'alpha')
             self.assertIn('bad document', result[1][2])
@@ -31,4 +34,6 @@ class BatchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / 'a.txt').write_text('x')
-            self.assertEqual(collect([root, root / 'a.txt']), [(root / 'a.txt').resolve()])
+            self.assertEqual(
+                collect([root, root / 'a.txt']), [(root / 'a.txt').resolve()]
+            )

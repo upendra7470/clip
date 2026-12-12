@@ -1,4 +1,5 @@
 """OCR retry selection protects baseline text while allowing recovery."""
+
 import unittest
 from unittest.mock import patch
 
@@ -28,7 +29,9 @@ class CandidateSelectionTests(unittest.TestCase):
     def test_recognize_uses_selection_across_retries(self):
         baseline = words("abcdefghij", 0.5)
         truncated = words("abcd", 1.0)
-        with patch("clipocr.scan.positioned", side_effect=[baseline, truncated, [], [], []]):
+        with patch(
+            "clipocr.scan.positioned", side_effect=[baseline, truncated, [], [], []]
+        ):
             self.assertEqual(recognize(Image.new("RGB", (20, 20))), "abcdefghij")
 
 

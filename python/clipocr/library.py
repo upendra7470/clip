@@ -18,9 +18,15 @@ MAX_FILES = 1000
 
 def config_dir():
     if os.name == "nt":
-        path = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "ClipPython"
+        path = (
+            Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+            / "ClipPython"
+        )
     else:
-        path = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "clip-python"
+        path = (
+            Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+            / "clip-python"
+        )
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     return path
 
@@ -32,7 +38,11 @@ def input_files(path, recursive=False, *, supported=SUPPORTED):
     items = path.rglob("*") if recursive else path.iterdir()
     files = []
     for file in items:
-        if not file.is_symlink() and file.suffix.lower() in supported and file.is_file():
+        if (
+            not file.is_symlink()
+            and file.suffix.lower() in supported
+            and file.is_file()
+        ):
             files.append(file)
             if len(files) > MAX_FILES:
                 raise ValueError(f"batch exceeds the {MAX_FILES}-file limit")
@@ -51,7 +61,9 @@ def _db(path):
         else:
             os.close(descriptor)
     db = sqlite3.connect(path)
-    db.execute("CREATE TABLE IF NOT EXISTS documents (source TEXT PRIMARY KEY, stamp TEXT, content TEXT)")
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS documents (source TEXT PRIMARY KEY, stamp TEXT, content TEXT)"
+    )
     return db
 
 
@@ -62,12 +74,16 @@ def index_files(paths, extract, library):
             source = str(path.resolve())
             info = path.stat()
             stamp = f"{info.st_mtime_ns}:{info.st_size}"
-            record = db.execute("SELECT stamp FROM documents WHERE source = ?", (source,)).fetchone()
+            record = db.execute(
+                "SELECT stamp FROM documents WHERE source = ?", (source,)
+            ).fetchone()
             if record and record[0] == stamp:
                 continue
             text = extract(path)
-            db.execute("INSERT INTO documents VALUES (?, ?, ?) ON CONFLICT(source) DO UPDATE SET stamp=excluded.stamp, content=excluded.content",
-                       (source, stamp, text))
+            db.execute(
+                "INSERT INTO documents VALUES (?, ?, ?) ON CONFLICT(source) DO UPDATE SET stamp=excluded.stamp, content=excluded.content",
+                (source, stamp, text),
+            )
             changed += 1
     return changed
 
@@ -78,7 +94,9 @@ def search(query, library, limit):
         raise ValueError("search requires words")
     matches = []
     with closing(_db(library)) as db, db:
-        for source, text in db.execute("SELECT source, content FROM documents ORDER BY source"):
+        for source, text in db.execute(
+            "SELECT source, content FROM documents ORDER BY source"
+        ):
             for number, line in enumerate(text.splitlines(), 1):
                 score = len(terms.intersection(re.findall(r"\w+", line.casefold())))
                 if score:
@@ -89,7 +107,9 @@ def search(query, library, limit):
 
 def preset_path(name):
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", name):
-        raise ValueError("preset names use up to 64 letters, numbers, hyphens, or underscores")
+        raise ValueError(
+            "preset names use up to 64 letters, numbers, hyphens, or underscores"
+        )
     directory = config_dir() / "presets"
     directory.mkdir(mode=0o700, exist_ok=True)
     return directory / (name + ".json")
@@ -112,8 +132,11 @@ def watch_folder(source, output, extract, *, recursive, once, interval):
     if not isinstance(state, dict):
         raise ValueError("invalid folder journal")
     while True:
-        paths = [p for p in (source.rglob("*") if recursive else source.iterdir())
-                 if not p.is_symlink() and p.suffix.lower() in SUPPORTED and p.is_file()]
+        paths = [
+            p
+            for p in (source.rglob("*") if recursive else source.iterdir())
+            if not p.is_symlink() and p.suffix.lower() in SUPPORTED and p.is_file()
+        ]
         if len(paths) > MAX_FILES:
             raise ValueError(f"folder exceeds the {MAX_FILES}-file limit")
         for path in sorted(paths):
@@ -137,16 +160,24 @@ def watch_folder(source, output, extract, *, recursive, once, interval):
 def list_documents(library=None, suffix='', query=''):
     """List metadata without returning the index's full document contents."""
     with closing(_db(library)) as db, db:
-        rows = db.execute('SELECT source, length(content) FROM documents ORDER BY source').fetchall()
-    return [{'source': source, 'characters': count, 'missing': not Path(source).is_file()}
-            for source, count in rows if (not suffix or Path(source).suffix.lower() == suffix.lower())
-            and query.casefold() in source.casefold()]
+        rows = db.execute(
+            'SELECT source, length(content) FROM documents ORDER BY source'
+        ).fetchall()
+    return [
+        {'source': source, 'characters': count, 'missing': not Path(source).is_file()}
+        for source, count in rows
+        if (not suffix or Path(source).suffix.lower() == suffix.lower())
+        and query.casefold() in source.casefold()
+    ]
 
 
 def remove_documents(sources, library=None):
     """Delete index entries only, never source files."""
     with closing(_db(library)) as db, db:
-        db.executemany('DELETE FROM documents WHERE source = ?', [(str(Path(source).resolve()),) for source in sources])
+        db.executemany(
+            'DELETE FROM documents WHERE source = ?',
+            [(str(Path(source).resolve()),) for source in sources],
+        )
 
 
 def refresh_documents(extract, library=None):
