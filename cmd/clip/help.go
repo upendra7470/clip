@@ -29,7 +29,22 @@ Examples
   clip --jobs 4 --recursive --format jsonl --stdout ./documents
   clip --stdout https://raw.githubusercontent.com/upendra7470/clip/main/CHANGELOG.md
 
+Commands
+  convert file.pdf to docx [--mode fast|balanced|layout] [--report]
+  scan photo.png        Read an image
+  inspect file.pdf      List document units
+  index ./reports       Update the local search index
+  search "due date"     Find indexed passages
+  redact notes.pdf      Save notes.redacted.txt (text only)
+  watch ./inbox         Write to a sibling inbox-processed folder
+  doctor --fix          Prepare and verify bundled conversion
+  update                Install the latest stable release
+  rollback              Download the previous verified release
+
 Common options
+  --offline            Place first to block network access
+  --cache              Keep local extraction results on disk
+  --stream             Stream --stdout --format jsonl directory results
   --stdout             Print extracted text
   --output <file>      Write the result to a file
   --format <format>    text, markdown, json, jsonl or csv
@@ -41,7 +56,7 @@ Common options
   -h, --help           Show this guide
   doctor               Show executable, OCR, and conversion setup
   --convert-batch    Convert multiple files to one format
-  --convert IN to OUT  Convert a file and save it (requires Python engines)
+  --convert IN to OUT  Convert a file and save it
   --conversions        List supported input and output formats
   --help-all           List every option and its default where applicable
 `)

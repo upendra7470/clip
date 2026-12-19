@@ -34,11 +34,24 @@ func Run(args []string, stdout, stderr io.Writer) int {
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	runContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	offline := offlineRequested(args)
+	if len(args) > 0 && args[0] == "--offline" {
+		args = args[1:]
+	}
+	args, err := expandCommand(args)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
 	if len(args) > 0 {
+		if offline && (args[0] == "rollback" || (args[0] == "update" && len(args) == 1)) {
+			fmt.Fprintln(stderr, "Offline mode blocks release downloads.")
+			return 1
+		}
 		switch args[0] {
 		case "--convert-batch":
 			return conversionRunner(args, stdout, stderr)
-		case "--convert":
+		case "convert", "--convert":
 			return runConversion(args[1:], stdout, stderr)
 		case "--conversions":
 			if len(args) != 1 {
@@ -56,7 +69,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return runReview(args[1:], stdout, stderr)
 		}
 	}
-	c := &invocation{runContext: runContext, stdin: stdin, stdout: stdout, stderr: stderr}
+	c := &invocation{offline: offline, runContext: runContext, stdin: stdin, stdout: stdout, stderr: stderr}
 	c.flagSet = flag.NewFlagSet("clip", flag.ContinueOnError)
 	c.flagSet.SetOutput(stderr)
 	c.flagSet.Usage = func() { showBriefUsage(stderr) }
@@ -69,6 +82,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 type invocation struct {
 	options
+	offline              bool
 	runContext           context.Context
 	stdin                io.Reader
 	stdout               io.Writer

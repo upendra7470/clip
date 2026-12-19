@@ -521,12 +521,26 @@ def run(args):
 
 
 def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args[:1] != ["--offline"]:
+        return _main(args)
+    previous = os.environ.get("CLIP_OFFLINE")
+    os.environ["CLIP_OFFLINE"] = "1"
+    try:
+        return _main(args[1:])
+    finally:
+        if previous is None:
+            os.environ.pop("CLIP_OFFLINE", None)
+        else:
+            os.environ["CLIP_OFFLINE"] = previous
+
+
+def _main(argv):
     if os.name == "nt" and not os.environ.get("PYTHONIOENCODING"):
         for stream in (sys.stdout, sys.stderr):
             if hasattr(stream, "reconfigure"):
                 stream.reconfigure(encoding="utf-8")
     cli = parser()
-    argv = list(sys.argv[1:] if argv is None else argv)
     if not argv:
         cli.print_help()
         return 0
@@ -535,7 +549,7 @@ def main(argv=None):
             from .batch_convert import main as batch_convert
 
             return batch_convert(argv[1:])
-        if argv[0] == "--convert":
+        if argv[0] in {"--convert", "convert"}:
             from .convert import main as convert_main
 
             return convert_main(argv[1:])
