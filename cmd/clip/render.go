@@ -26,6 +26,28 @@ func (c *invocation) render(ctx context.Context, resolvedPath string, info os.Fi
 		}
 	}
 	selection := parser.Selection{Smart: c.smartFlag, Enhance: c.enhanceFlag, Language: c.languageFlag, Layout: c.layoutFlag}
+	if c.stream {
+		for start := 0; start < len(paths); start += c.jobsFlag {
+			window := paths[start:min(start+c.jobsFlag, len(paths))]
+			group, err := extractDocumentsWithJobs(ctx, c.app, window, rangeObj, selection, c.jobsFlag)
+			if err != nil {
+				fmt.Fprintln(c.stderr, err)
+				return 1
+			}
+			for _, doc := range group {
+				writeOCRWarnings(c.stderr, doc.Source, doc.Warnings)
+			}
+			lines, err := clipoutput.Render(group, clipoutput.JSONL, c.chunkSize)
+			if err == nil && lines != "" {
+				_, err = fmt.Fprintln(c.stdout, lines)
+			}
+			if err != nil {
+				fmt.Fprintln(c.stderr, err)
+				return 1
+			}
+		}
+		return 0
+	}
 	documents, err := extractDocumentsWithJobs(ctx, c.app, paths, rangeObj, selection, c.jobsFlag)
 	if err != nil {
 		fmt.Fprintf(c.stderr, "Error: %v\n", err)
