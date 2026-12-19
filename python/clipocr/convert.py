@@ -547,6 +547,10 @@ def _publish_outputs(staged_paths, directory):
 def convert(source, destination, *, mode="balanced", report=False, language="auto"):
     from collections import Counter
 
+    from .tesseract import LANGUAGES
+
+    if language not in {"auto", "en", "eng", *LANGUAGES}:
+        raise ValueError("Unsupported OCR language.")
     stats = Counter()
     source = Path(source).expanduser().resolve()
     target = Path(destination).expanduser().absolute()

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/upendra7470/clip/internal/modelpacks"
+	"github.com/upendra7470/clip/parsers/ocr"
 )
 
 func (c *invocation) models() int {
@@ -84,7 +85,7 @@ func validateOCRLanguage(language string) error {
 	if err != nil {
 		return err
 	}
-	if manager.Supports(language) {
+	if manager.Supports(language) || ocr.ExternalLanguage(language) != "" {
 		return nil
 	}
 	return fmt.Errorf("no installed OCR model pack supports language %q; use --models to inspect available languages", language)

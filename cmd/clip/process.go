@@ -28,6 +28,10 @@ func (c *invocation) process() int {
 	c.fileResolver = resolver.New()
 	c.clipboardAdapter = &realClipboard{}
 	c.app = application.New(c.reg, c.clipboardAdapter)
+	if c.cache && ocr.ExternalLanguage(c.languageFlag) != "" {
+		fmt.Fprintln(c.stderr, "Disable --cache when using external OCR data.")
+		return 1
+	}
 	if c.cache {
 		if c.redactFlag || c.sensitiveFlag || c.stdinFlag || c.autoFlag || c.screenFlag || c.watchFolderFlag != "" {
 			fmt.Fprintln(c.stderr, "Use --cache only with ordinary local files.")

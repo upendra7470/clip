@@ -41,3 +41,13 @@ jobs:
           python packaging/build_converter.py
           go build -tags clip_runtime -o build/clip.exe ./cmd/clip
           python packaging/test_conversion_cli.py --bundled --binary build/clip.exe
+      - name: Read a mixed Telugu and English scan offline
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr-eng tesseract-ocr-tel fonts-noto-core
+          python packaging/make_ocr_corpus.py build/samples --latin-font "$(fc-match -f '%{file}' 'Noto Sans')" --telugu-font "$(fc-match -f '%{file}' 'Noto Sans Telugu')"
+          ./build/clip.exe --offline scan build/samples/mixed-notes-clear.png --lang eng+tel --stdout > build/mixed.txt
+          python -c 'import pathlib,re; t=pathlib.Path("build/mixed.txt").read_text(); assert re.search("[ఀ-౿]", t) and "Computer" in t, t'
+          ./build/clip.exe --offline convert build/samples/mixed-notes-clear.png to build/mixed.docx --lang eng+tel
+          python -c 'import docx,re; t=" ".join(p.text for p in docx.Document("build/mixed.docx").paragraphs); assert re.search("[ఀ-౿]", t) and "Computer" in t, t'
