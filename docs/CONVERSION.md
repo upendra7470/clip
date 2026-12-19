@@ -59,3 +59,20 @@ Clip reports progress and failures to stderr. A failed file does not prevent the
 PDF-to-Word uses a layout heuristic for aligned numeric tables and preserves spacing for other aligned text. Check the Word output against the source when reading order or exact layout matters.
 
 For PDF-to-Word, Clip reads sufficiently aligned two-column prose down the left column before the right. When layout may need review, the command reports the affected source page. Numeric tables still use editable Word cells. Compare the result against the original PDF before relying on reading order.
+
+### PDF to Word modes
+
+Use `clip --convert lesson.pdf to docx --mode balanced --report` to save
+`lesson.docx` and a JSON review report beside the input. The report counts
+extracted characters, detected document elements and outputs. It does not
+estimate recognition accuracy. Existing files block the entire operation.
+
+* `fast` uses plain text, including OCR when the page has no text layer.
+* `balanced` (default) reconstructs editable paragraphs, likely headings,
+  repeated margins, simple linear equations, numeric tables and column order.
+  Word font substitutions depend on installed fonts. Up to 16 visible image
+  regions per unrotated page are appended after its text.
+* `layout` places a rendered image of each PDF page into Word. Use this for
+  diagrams and complex scans when appearance matters more than editable text.
+
+Check equations, page breaks and OCR against the original before sharing.

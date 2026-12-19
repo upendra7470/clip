@@ -13,6 +13,9 @@ def main(args):
         "--format", required=True, choices=sorted(ext[1:] for ext in TARGETS)
     )
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--mode", choices=["fast", "balanced", "layout"], default="balanced")
+    parser.add_argument("--report", action="store_true")
+    parser.add_argument("--lang", default="auto")
     parser.add_argument("inputs", nargs="+", type=Path)
     options = parser.parse_args(args)
     directory = options.output_dir.expanduser()
@@ -24,7 +27,10 @@ def main(args):
     for index, source in enumerate(options.inputs, 1):
         print(f"[{index}/{len(options.inputs)}] {source}", file=sys.stderr, flush=True)
         try:
-            paths = convert(source, directory / f"{source.stem}.{options.format}")
+            paths = convert(
+                source, directory / f"{source.stem}.{options.format}",
+                mode=options.mode, report=options.report, language=options.lang,
+            )
         except KeyboardInterrupt:
             print(
                 f"Cancelled. {completed} succeeded, {len(failed)} failed.",
