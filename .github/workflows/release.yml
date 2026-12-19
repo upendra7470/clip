@@ -238,15 +238,28 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      - name: Check out packaging scripts
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
       - name: Download binaries
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: dist
           merge-multiple: true
 
+      - name: Build Homebrew, WinGet and Debian distribution files
+        run: |
+          python3 packaging/distribute.py dist "$GITHUB_REF_NAME"
+          ruby -c dist/clip.rb
+          dpkg-deb -x "dist/clip-ocr_${GITHUB_REF_NAME#v}_amd64.deb" build/debian
+          cmp build/debian/usr/bin/clip dist/clip_linux_amd64
+          build/debian/usr/bin/clip --version
+
       - name: Create checksums
         working-directory: dist
-        run: sha256sum clip_* > checksums.txt
+        run: sha256sum clip_* clip.rb *.deb *.yaml > checksums.txt
 
       - name: Attest release provenance
         uses: actions/attest-build-provenance@96b4a1ef7235a096b17240c259729fdd70c83d45 # v2
