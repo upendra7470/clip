@@ -41,12 +41,21 @@ type layoutRunner interface {
 type bundledRunner struct{ language string }
 
 func (runner bundledRunner) Recognize(ctx context.Context, file string) (string, error) {
+	if language := ExternalLanguage(runner.language); language != "" {
+		manager, err := modelpacks.DefaultManager()
+		if err != nil {
+			return "", err
+		}
+		if !manager.Supports(runner.language) {
+			return recognizeExternal(ctx, file, language)
+		}
+	}
 	return runBundled(ctx, file, false, runner.language)
 }
 
 func (runner bundledRunner) RecognizeLayout(ctx context.Context, file string, mode clipLayout.Mode) (string, error) {
-	if mode == clipLayout.Plain {
-		return runBundled(ctx, file, false, runner.language)
+	if mode == clipLayout.Plain || ExternalLanguage(runner.language) != "" {
+		return runner.Recognize(ctx, file)
 	}
 	output, err := runBundled(ctx, file, true, runner.language)
 	if err != nil {

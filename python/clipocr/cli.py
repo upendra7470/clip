@@ -13,6 +13,7 @@ import tempfile
 
 from . import __version__
 from . import documents, library, reports
+from .tesseract import LANGUAGES
 
 FORMATS = ("text", "markdown", "json", "jsonl", "csv")
 
@@ -78,9 +79,9 @@ def parser():
     cli.add_argument("--layout", choices=("auto", "plain", "exact"), default="auto")
     cli.add_argument(
         "--lang",
-        choices=("auto", "en", "eng"),
+        choices=("auto", "en", "eng", *LANGUAGES),
         default="auto",
-        help="use the bundled Latin model",
+        help="use bundled English or local Tesseract language data",
     )
     cli.add_argument("--image", action="store_true", help="require an image input")
     cli.add_argument("--pdf", action="store_true", help="require a PDF input")
