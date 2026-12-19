@@ -28,6 +28,20 @@ func (c *invocation) process() int {
 	c.fileResolver = resolver.New()
 	c.clipboardAdapter = &realClipboard{}
 	c.app = application.New(c.reg, c.clipboardAdapter)
+	if c.cache {
+		if c.redactFlag || c.sensitiveFlag || c.stdinFlag || c.autoFlag || c.screenFlag || c.watchFolderFlag != "" {
+			fmt.Fprintln(c.stderr, "Use --cache only with ordinary local files.")
+			return 1
+		}
+		if err := c.app.EnableCache(version); err != nil {
+			fmt.Fprintln(c.stderr, "Cannot enable extraction cache:", err)
+			return 1
+		}
+	}
+	if c.stream && (!c.stdoutFlag || c.outputFormat != clipoutput.JSONL || c.manifestFlag != "" || c.qualityFlag || c.redactFlag || c.sensitiveFlag || c.intelligenceCommands > 0 || c.schemaValue != "" || c.searchFlag != "" || c.watchFolderFlag != "" || c.autoFlag || c.clipboardFlag || c.screenFlag || c.watchFlag || c.inspectFlag || c.listFlag) {
+		fmt.Fprintln(c.stderr, "Use --stream --stdout --format jsonl with a directory and no analysis flags.")
+		return 1
+	}
 	c.inputArgs = c.flagSet.Args()
 	c.remoteSource = ""
 	if c.stdinFlag {

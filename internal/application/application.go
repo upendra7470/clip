@@ -20,8 +20,10 @@ type Clipboard interface {
 
 // Application handles the document extraction workflow.
 type Application struct {
-	reg       *registry.Registry
-	clipboard Clipboard
+	reg          *registry.Registry
+	clipboard    Clipboard
+	cacheDir     string
+	cacheVersion string
 }
 
 // New creates a new Application with the given registry and clipboard.
@@ -54,8 +56,7 @@ func (app *Application) ExtractWithRange(ctx context.Context, filePath string, r
 // ExtractText runs the extraction pipeline without choosing a destination.
 // Callers can render the returned text as Markdown/JSON, write it to a file,
 // combine it with other documents, or copy it to a clipboard.
-func (app *Application) ExtractText(ctx context.Context, filePath string, rangeObj *parser.Range, selection parser.Selection) (parser.ParseResult, error) {
-	// Step 0: Guard file size (prevent huge files)
+func (app *Application) extract(ctx context.Context, filePath string, rangeObj *parser.Range, selection parser.Selection) (parser.ParseResult, error) {
 	if info, statErr := os.Stat(filePath); statErr == nil {
 		if info.Size() > security.MaxInputFileSize {
 			return parser.ParseResult{}, fmt.Errorf("file size %d bytes exceeds maximum allowed %d bytes", info.Size(), security.MaxInputFileSize)
@@ -65,7 +66,6 @@ func (app *Application) ExtractText(ctx context.Context, filePath string, rangeO
 		return parser.ParseResult{}, fmt.Errorf("cannot stat file %s: %w", filePath, statErr)
 	}
 
-	// Step 1: Detect file type
 	fileType, err := detect.Type(filePath)
 	if err != nil {
 		// Extract file extension for better error message
@@ -76,13 +76,11 @@ func (app *Application) ExtractText(ctx context.Context, filePath string, rangeO
 		return parser.ParseResult{}, fmt.Errorf("unsupported file type: %s\n\nsupported formats:\nPDF, DOCX, TXT, Markdown, PPTX, CSV, XLSX, JSON, XML, HTML, YAML, RTF, ODT, ODS, PPT, PNG, JPEG, GIF, BMP, TIFF, WebP", ext)
 	}
 
-	// Step 2: Lookup parser
 	parserObj, err := app.reg.Lookup(fileType)
 	if err != nil {
 		return parser.ParseResult{}, fmt.Errorf("parser not found for file type: %s", fileType)
 	}
 
-	// Step 3: Parse document
 	req := parser.ParseRequest{
 		File:      filePath,
 		Selection: selection,
@@ -100,9 +98,6 @@ func (app *Application) ExtractText(ctx context.Context, filePath string, rangeO
 			}
 			// end == -1 is interpreted by the parser as "to end"
 			result, err = rangeParser.ParseRange(ctx, req, start, end)
-			if err != nil {
-				// keep err as is
-			}
 		} else {
 			return parser.ParseResult{}, fmt.Errorf("range extraction is not currently supported for %s files", fileType)
 		}
