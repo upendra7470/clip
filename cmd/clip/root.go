@@ -48,6 +48,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return conversionRunner(args, stdout, stderr)
 		case "doctor":
 			return runDoctor(args[1:], stdout, stderr)
+		case "rollback":
+			return runRollback(args[1:], stdout, stderr)
 		case "update":
 			return runUpdate(args[1:], stdout, stderr)
 		case "--review", "-review":

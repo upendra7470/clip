@@ -16,7 +16,7 @@ func main() {
 		runUpdateWorker()
 		return
 	}
-	if len(args) > 0 && args[0] != "update" {
+	if len(args) > 0 && args[0] != "update" && args[0] != "rollback" {
 		startAutomaticUpdate(args)
 	}
 	os.Exit(Run(args, os.Stdout, os.Stderr))

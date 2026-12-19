@@ -39,9 +39,9 @@ func runUpdate(args []string, stdout, stderr io.Writer) int {
 			tag, err = state.Apply(version, false)
 			if err == nil {
 				if tag == "" {
-					fmt.Fprintf(stdout, "Clip %s is up to date.\n", version)
+					fmt.Fprintf(stdout, "Clip %s is up to date with published releases.\n", version)
 				} else {
-					fmt.Fprintf(stdout, "Updated Clip to %s.\n", tag)
+					fmt.Fprintf(stdout, "Updated Clip to %s. Run clip doctor --fix to check conversion.\n", tag)
 				}
 			}
 		}
@@ -107,4 +107,24 @@ func runUpdateWorker() {
 	if err == nil {
 		_, _ = state.Apply(version, true)
 	}
+}
+
+func runRollback(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 0 {
+		fmt.Fprintln(stderr, "Usage: clip rollback")
+		return 2
+	}
+	state, err := selfupdate.LocalState()
+	if err == nil {
+		var tag string
+		tag, err = state.Rollback(version)
+		if tag != "" {
+			fmt.Fprintf(stdout, "Restored Clip %s.\n", tag)
+		}
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "Clip rollback:", err)
+		return 1
+	}
+	return 0
 }

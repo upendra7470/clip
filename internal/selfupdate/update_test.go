@@ -223,3 +223,23 @@ func TestUpdateHistoryTracksOnlyThisInstallation(t *testing.T) {
 		t.Fatalf("another installation reported history %#v, error = %v", got, err)
 	}
 }
+
+func TestRollbackRequiresAnUpgradeOfThisExecutable(t *testing.T) {
+	state := State{directory: t.TempDir(), executable: "clip"}
+	if err := state.rememberPrevious("5.4.0", "v5.5.0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.saveResult(CheckResult{}); err != nil {
+		t.Fatal(err)
+	}
+	if tag, err := state.previous("5.5.0"); err != nil || tag != "v5.4.0" {
+		t.Fatalf("previous = %q, %v", tag, err)
+	}
+	if _, err := state.previous("5.4.0"); err == nil {
+		t.Fatal("stale rollback record accepted")
+	}
+	state.executable = "other"
+	if _, err := state.previous("5.5.0"); err == nil {
+		t.Fatal("rollback record shared by different installations")
+	}
+}

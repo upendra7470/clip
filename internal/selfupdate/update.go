@@ -53,6 +53,7 @@ func newer(candidate, current [3]uint64) bool {
 
 type releaseSource struct {
 	verifyChecksums func(context.Context, string, []byte) error
+	beforeInstall   func(string, string) error
 	client          *http.Client
 	latestURL       string
 	downloadURL     string
@@ -61,7 +62,7 @@ type releaseSource struct {
 func githubReleases() releaseSource {
 	source := releaseSource{
 		client: &http.Client{
-			Timeout: 2 * time.Minute,
+			Timeout: 7 * time.Minute,
 			CheckRedirect: func(req *http.Request, previous []*http.Request) error {
 				hostname := req.URL.Hostname()
 				if req.URL.Scheme != "https" || (hostname != "api.github.com" && hostname != "github.com" && hostname != "release-assets.githubusercontent.com" && hostname != "objects.githubusercontent.com") {
@@ -163,6 +164,13 @@ func (source releaseSource) update(ctx context.Context, executable, currentVersi
 		return "", nil
 	}
 
+	return source.install(ctx, executable, currentVersion, release.Tag)
+}
+
+func (source releaseSource) install(ctx context.Context, executable, currentVersion, tag string) (string, error) {
+	if _, err := parseVersion(tag); err != nil {
+		return "", err
+	}
 	original, err := os.Lstat(executable)
 	if err != nil {
 		return "", err
@@ -171,7 +179,7 @@ func (source releaseSource) update(ctx context.Context, executable, currentVersi
 		return "", errors.New("installed Clip executable must be a regular file")
 	}
 	asset := assetName()
-	releaseURL := source.downloadURL + "/" + release.Tag + "/"
+	releaseURL := source.downloadURL + "/" + tag + "/"
 	checksums, err := source.metadata(ctx, releaseURL+"checksums.txt")
 	if err != nil {
 		return "", fmt.Errorf("downloading checksums: %w", err)
@@ -179,7 +187,7 @@ func (source releaseSource) update(ctx context.Context, executable, currentVersi
 	if source.verifyChecksums == nil {
 		return "", errors.New("release checksum verification is unavailable")
 	}
-	if err := source.verifyChecksums(ctx, release.Tag, checksums); err != nil {
+	if err := source.verifyChecksums(ctx, tag, checksums); err != nil {
 		return "", fmt.Errorf("verifying signed release checksums: %w", err)
 	}
 	expected, err := assetChecksum(checksums, asset)
@@ -200,10 +208,15 @@ func (source releaseSource) update(ctx context.Context, executable, currentVersi
 	if err != nil || !os.SameFile(original, destination) {
 		return "", errors.New("installed Clip changed during the update")
 	}
+	if source.beforeInstall != nil {
+		if err := source.beforeInstall(currentVersion, tag); err != nil {
+			return "", fmt.Errorf("saving rollback information: %w", err)
+		}
+	}
 	if err := replaceExecutable(stage.Name(), executable); err != nil {
 		return "", fmt.Errorf("replacing installed Clip: %w", err)
 	}
-	return release.Tag, nil
+	return tag, nil
 }
 
 func (source releaseSource) download(ctx context.Context, url string, stage *os.File, expected []byte, mode os.FileMode) error {
