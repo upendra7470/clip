@@ -46,3 +46,4 @@ node_modules/
 __pycache__/
 *.egg-info/
 /build/
+/internal/converter/engine.bin

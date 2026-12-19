@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"github.com/upendra7470/clip/internal/converter"
 )
 
 // Conversion uses the Python document engines. Keeping the existing Go binary
@@ -30,6 +32,14 @@ func runConversion(args []string, stdout, stderr io.Writer) int {
 func findConversionCommand(args []string) *exec.Cmd {
 	if explicit := os.Getenv("CLIP_PYTHON"); explicit != "" {
 		return conversionCommand(explicit, nil, args)
+	}
+
+	if converter.Bundled() {
+		path, err := converter.Engine()
+		if err != nil {
+			return nil
+		}
+		return exec.Command(path, args...)
 	}
 
 	// An installed launcher can point into a virtual environment outside PATH.
@@ -65,6 +75,10 @@ func findConversionCommand(args []string) *exec.Cmd {
 func executeConversion(args []string, stdout, stderr io.Writer) int {
 	command := findConversionCommand(args)
 	if command == nil {
+		if converter.Bundled() && os.Getenv("CLIP_PYTHON") == "" {
+			fmt.Fprintln(stderr, "Cannot prepare the conversion engine. Run clip doctor --fix to diagnose the local cache.")
+			return 1
+		}
 		fmt.Fprintln(stderr, "Conversion requires clip-ocr-python 0.2+ (0.x) on Python 3.11–3.13. Set CLIP_PYTHON to the virtual environment's Python executable. See docs/CONVERSION.md.")
 		return 1
 	}

@@ -26,3 +26,10 @@ jobs:
           cache: true
       - run: python -m pip install .
       - run: python packaging/test_conversion_cli.py
+      - name: Test release conversion without a Python override
+        shell: bash
+        run: |
+          python -m pip install "pyinstaller>=6.18,<7"
+          python packaging/build_converter.py
+          go build -tags clip_runtime -o build/clip.exe ./cmd/clip
+          python packaging/test_conversion_cli.py --bundled --binary build/clip.exe
