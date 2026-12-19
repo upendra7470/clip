@@ -2,7 +2,7 @@ name: File Conversion
 on:
   pull_request:
     branches: [main, "feature/v5*", "feature/v6*"]
-    paths: ['cmd/clip/**', 'python/**', 'packaging/test_conversion_cli.py', '.github/workflows/conversion.yml']
+    paths: ['cmd/clip/**', 'python/**', 'packaging/**', 'benchmarks/cli.py', 'internal/converter/**', '.github/workflows/conversion.yml']
   push:
     branches: [main]
 permissions:
@@ -26,6 +26,9 @@ jobs:
           cache: true
       - run: python -m pip install .
       - run: python packaging/test_conversion_cli.py
+      - name: Check distribution metadata and installed bytes
+        if: runner.os == 'Linux'
+        run: python packaging/test_distribute.py
       - name: Measure startup, extraction and warm cache latency
         if: runner.os == 'Linux'
         run: |
