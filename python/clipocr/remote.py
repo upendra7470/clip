@@ -1,5 +1,6 @@
 """Bounded HTTPS input with DNS and redirect checks."""
 
+import os
 import http.client
 import ipaddress
 import queue
@@ -89,6 +90,8 @@ class _PinnedHTTPS(http.client.HTTPSConnection):
 
 
 def fetch(url, *, limit=None):
+    if os.environ.get("CLIP_OFFLINE") == "1":
+        raise ValueError("Offline mode blocks network requests.")
     deadline = time.monotonic() + TOTAL_TIMEOUT
     for _ in range(5):
         parts = urlsplit(url)

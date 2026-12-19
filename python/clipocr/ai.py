@@ -1,5 +1,6 @@
 """Opt-in question answering with bounded, source-labelled document excerpts."""
 
+import os
 import json
 import heapq
 import re
@@ -115,6 +116,8 @@ def ask(
     on_token=None,
     cancel=None,
 ):
+    if os.environ.get("CLIP_OFFLINE") == "1":
+        raise ValueError("Offline mode blocks network requests.")
     if not question.strip() or len(question) > 4000:
         raise ValueError('Enter a question of up to 4,000 characters.')
     if not model.strip() or len(model) > 200:

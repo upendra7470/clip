@@ -89,7 +89,11 @@ func (c *invocation) presets() int {
 			fmt.Fprintf(c.stderr, "Error: load preset: %v\n", err)
 			return 1
 		}
-		return run(append(append([]string(nil), preset.Args...), c.flagSet.Args()...), c.stdin, c.stdout, c.stderr)
+		args := append([]string(nil), preset.Args...)
+		if c.offline {
+			args = append([]string{"--offline"}, args...)
+		}
+		return run(append(args, c.flagSet.Args()...), c.stdin, c.stdout, c.stderr)
 	case c.presetDeleteFlag != "":
 		if len(c.flagSet.Args()) != 0 {
 			fmt.Fprintln(c.stderr, "Error: --preset-delete does not accept document inputs")
