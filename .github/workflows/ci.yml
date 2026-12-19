@@ -7,6 +7,8 @@ on:
   pull_request:
     branches:
       - main
+      - "feature/v5*"
+      - "feature/v6*"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
@@ -43,7 +45,7 @@ jobs:
 
       - name: Verify formatting
         if: runner.os != 'Windows'
-        run: test -z "$(gofmt -l .)"
+        run: gofmt -d . && test -z "$(gofmt -l .)"
 
       - name: Vet
         run: go vet ./...
