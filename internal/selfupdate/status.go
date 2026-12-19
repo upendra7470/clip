@@ -39,7 +39,11 @@ func (state State) saveResult(result CheckResult) error {
 	if err != nil {
 		return err
 	}
-	staged, err := os.CreateTemp(state.directory, ".result-*")
+	return saveAtomic(state.historyPath(), data)
+}
+
+func saveAtomic(path string, data []byte) error {
+	staged, err := os.CreateTemp(filepath.Dir(path), ".result-*")
 	if err != nil {
 		return err
 	}
@@ -48,5 +52,5 @@ func (state State) saveResult(result CheckResult) error {
 	if err := errors.Join(writeErr, staged.Close()); err != nil {
 		return err
 	}
-	return os.Rename(staged.Name(), state.historyPath())
+	return os.Rename(staged.Name(), path)
 }
