@@ -74,3 +74,17 @@ func TestTruncateUTF8PreservesEncoding(t *testing.T) {
 		t.Fatalf("truncateUTF8 = %q", value)
 	}
 }
+
+func TestQuotedPhraseAndIndicMarks(t *testing.T) {
+	index := Index{Documents: []Document{
+		{Path: "one.txt", Text: "Notes\nతెలుగు భాష"},
+		{Path: "two.txt", Text: "భాష తెలుగు"},
+	}}
+	results, err := Search(index, `"తెలుగు భాష"`, 5)
+	if err != nil || len(results) != 1 || results[0].Line != 2 || results[0].Path != "one.txt" {
+		t.Fatalf("results = %#v, err = %v", results, err)
+	}
+	if terms := tokenize("తెలుగు"); len(terms) != 1 || terms[0] != "తెలుగు" {
+		t.Fatalf("terms = %v", terms)
+	}
+}

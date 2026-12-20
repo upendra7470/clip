@@ -146,6 +146,8 @@ class ChatWindow:
             )
             self.history = self.history[-4:]
             drain()
+            if result.get("citation_warning"):
+                self.append("\n" + result["citation_warning"])
             self.append('\nSources:\n')
             for number, source in enumerate(result['sources']):
                 self.output.configure(state='normal')

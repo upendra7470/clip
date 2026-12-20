@@ -15,14 +15,24 @@ The destination extension chooses the output format. Files are saved automatical
 
 ## Engines and installation
 
-The Go `clip` entry point delegates conversion to Clip Python. Update/build the Go CLI and install the Python package (Python 3.11–3.13) to use `clip --convert`. The Python CLI also supports the exact syntax without rebuilding Go:
+Run `clip doctor` to identify the active executable and conversion engine.
+New release builds include a private converter. `clip doctor --fix` prepares
+and checks it from local bundled bytes. `CLIP_PYTHON` overrides this choice,
+so unset a stale override before repairing. No AI service is used.
+
+For a source checkout, install the matching Python package in a Python
+3.11–3.13 environment. For example, on macOS or Linux use these commands
+from the repository root.
 
 ```sh
-python3 -m pip install --upgrade --force-reinstall "https://github.com/upendra7470/clip/archive/refs/heads/main.zip"
-python3 -m clipocr --convert jntuh.pdf to jntuh.docx
+python3 -m venv .venv
+.venv/bin/python -m pip install .
+.venv/bin/python -m clipocr --convert jntuh.pdf to jntuh.docx
 ```
 
-Run pip inside your Python environment. If the Go CLI cannot locate `clip-python` or a Python interpreter with Clip installed, set `CLIP_PYTHON` to the full path of that environment's Python executable. Conversion does not use a cloud service or call an LLM. Scanned inputs use the installed local OCR engine.
+On Windows use `py -3.12 -m venv .venv` and `.venv\Scripts\python.exe`.
+The Python package has its own version. Installing it leaves the Go CLI version
+unchanged. Use `clip update` for a published CLI release.
 
 ## Supported outputs
 
@@ -40,7 +50,7 @@ All supported Clip document inputs (including PDF, DOCX, PPT/PPTX, XLSX, ODT/ODS
 | PDF | Reflowed text for documents; image inputs retain their visible image |
 | PNG, JPEG, WebP, TIFF, BMP, GIF | Raster images; PDF pages and multi-frame images become numbered output files |
 
-This is **content conversion**, not an exact-layout Office/PDF converter. Original document styling, diagrams, forms, links, and embedded media are not preserved in text-based conversions. Converting a document to an image first reflows its extracted text to a PDF. Same-extension copies preserve the original bytes. Legacy `.doc`, audio/video, SVG, and other unlisted formats are not supported. Run `--conversions` for the exact extension list.
+This is **content conversion**, not an exact-layout Office/PDF converter. Text exports can lose styling, diagrams, forms, links and media. PDF-to-Word has additional reconstruction and visual modes below. Converting a document to an image first reflows its extracted text to a PDF. Same-extension copies preserve the original bytes. Legacy `.doc`, audio/video, SVG, and other unlisted formats are not supported. Run `--conversions` for the exact extension list.
 
 For example, a three-page PDF converted to `page.png` produces `page-001.png`, `page-002.png`, and `page-003.png`. A single page produces `page.png`. Multi-sheet XLSX → CSV/TSV similarly creates one numbered file per sheet. Image outputs are static frames, so animation timing is not preserved. JSON/YAML unsupported value types fail rather than being silently changed.
 

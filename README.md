@@ -42,21 +42,61 @@ The installer prints the installed version. Open a new terminal window and run `
 | Windows | `clip-ocr update` | `clip-ocr --version` |
 
 Add `--enable` to the update command to opt into background updates.
+After an upgrade made by a rollback-aware updater, use `clip update --disable`
+then `clip rollback` to download and verify the previous release. See the
+[installation guide](INSTALLATION.md) for limitations.
 
 For manual downloads, a custom install directory, or removal instructions, see the [installation guide](INSTALLATION.md).
 
 ## File conversion
 
-Install the conversion engine in an active Python 3.11–3.13 environment. This command installs the current source from `main` and works with an existing Clip installation.
+In builds that include the converter, run these commands from the folder
+containing your PDF. Use `clip-ocr` on Windows.
 
 ```sh
-python -m pip install --upgrade "https://github.com/upendra7470/clip/archive/refs/heads/main.zip"
-python -m clipocr --convert jntuh.pdf to jntuh.docx
+clip doctor --fix
+clip convert jntuh.pdf to docx --report
 ```
 
-With a Clip binary that supports conversion, run `clip --convert jntuh.pdf to jntuh.docx` on macOS or Linux, or `clip-ocr --convert jntuh.pdf to jntuh.docx` on Windows. The output extension selects the format. Clip saves the result at the path you specify and refuses to overwrite an existing file.
+Clip creates `jntuh.docx` and `jntuh.docx.report.json` beside the PDF.
+The default mode creates editable text. For a visual copy of each page,
+use `clip convert jntuh.pdf to pages.docx --mode layout`. Existing files
+are protected. The original `clip --convert INPUT to OUTPUT` syntax still works.
 
-Run `python -m clipocr --conversions` to list formats. PDF-to-Word conversion produces editable text with reflowed layout. See the [conversion guide](docs/CONVERSION.md) for supported formats, examples, and setup troubleshooting.
+Release builds prepare their own converter locally. A first run can take
+longer while Clip extracts the engine. Earlier releases and plain Go builds
+can use a separate [Python installation](docs/CONVERSION.md).
+Check `clip --help` for the features in your version.
+
+## Everyday commands
+
+| Task | Command |
+|---|---|
+| Inspect a PDF | `clip inspect report.pdf` |
+| Scan without network requests | `clip --offline scan notes.png --stdout` |
+| Read English and Telugu with [local language data](docs/OCR-BENCHMARK.md) | `clip scan notes.png --lang eng+tel --stdout` |
+| Create a masked text copy | `clip redact notes.pdf` |
+| Watch an inbox and save results in a sibling folder | `clip watch ./inbox` |
+| Index documents | `clip index ./reports` |
+| Find an exact phrase with line numbers | `clip search '"payment terms"'` |
+| Extract labeled exam details | `clip --schema exam --format json --stdout exam.pdf` |
+| Stream a directory in sorted order | `clip --stream --jobs 4 --format jsonl --stdout ./reports` |
+
+`clip redact` creates a text file. Check the result before sharing.
+The original PDF and its images are unchanged. For visible PDF redactions
+use the [editor](docs/EDITOR.md).
+
+### Privacy and performance
+
+Put `--offline` first or set `CLIP_OFFLINE=1` to block Clip's URL downloads,
+network update checks and Python AI requests, including local HTTP providers.
+The index stores searchable document text on this computer.
+
+`--cache` opts into a separate on-disk cache of extracted text. Clip reuses
+entries for up to 24 hours. Content, path, extraction settings, model packs
+and release version affect reuse. Old entries remain until overwritten or
+removed. Leave caching off for sensitive documents. Streaming keeps one
+worker group in memory and can emit partial results before a later file fails.
 
 ## Desktop editor
 
@@ -120,7 +160,7 @@ The URL example reads Clip's changelog from GitHub. Extraction and OCR run on yo
 
 ## Ask documents with AI (Python preview)
 
-With an installed, running local Ollama model, ask a question using `clip-python --ai-ask "When is payment due?" --ai-model YOUR_MODEL --stdout report.pdf`. Clip shows the answer alongside selected source excerpts. In Clip Editor, **Text tools → Ask AI** searches all retained document pages and supports follow-up questions. A cloud provider can also be configured explicitly through the Python CLI. Check AI answers against the excerpts: retrieval is limited and citations are not automatically verified. See the [AI guide](docs/PYTHON.md#ask-documents-with-ai) for setup, privacy, and limitations.
+With an installed, running local Ollama model, ask a question using `clip-python --ai-ask "When is payment due?" --ai-model YOUR_MODEL --stdout report.pdf`. Clip shows the answer alongside selected source excerpts. In Clip Editor, **Text tools → Ask AI** searches all retained document pages and supports follow-up questions. A cloud provider can also be configured explicitly through the Python CLI. Check AI answers against the excerpts: Clip flags absent or unknown source IDs. A valid ID alone cannot confirm a claim. See the [AI guide](docs/PYTHON.md#ask-documents-with-ai) for setup, privacy, and limitations.
 
 ## Development
 
@@ -131,7 +171,7 @@ go build -o clip ./cmd/clip
 go test ./...
 ```
 
-The release workflow embeds the native OCR engine and models. A plain source build uses a placeholder bundle. Use an official binary to try bundled OCR.
+The release workflow embeds the native OCR engine and models. A plain source build uses a placeholder OCR bundle and looks for a Python converter. Use an official binary to try bundled OCR.
 
 The [Python preview](docs/PYTHON.md) installs as `clip-python` and runs its own local extraction and OCR pipeline.
 

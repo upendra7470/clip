@@ -81,6 +81,26 @@ On Windows, use `clip-ocr update` with the same options. Windows may retain a `.
 
 If your current Clip release predates the updater, run the installer above once after a release containing the updater is published.
 
+## Diagnose or reverse an update
+
+Use `clip doctor` to compare the running executable with the one on PATH.
+A merged change, Git tag or Python package install does not upgrade the CLI.
+Check the published release and `clip update --status` before reinstalling.
+
+For official builds with the embedded converter, `clip doctor --fix` extracts
+and verifies the engine under the user cache. The installer and updater
+replace the CLI and its embedded converter as a single file. After an upgrade
+with the new updater, `clip update --disable` followed by `clip rollback`
+downloads and verifies the previous version recorded for that executable.
+This needs network access and the original release assets. It cannot undo a
+manual installation or a package-manager upgrade.
+
+The cache lives under `~/Library/Caches/clip` on macOS,
+`$XDG_CACHE_HOME/clip` (typically `~/.cache/clip`) on Linux and
+`%LocalAppData%\clip` on Windows. With Clip closed, remove the
+`extractions` subdirectory to clear cached text or `engines` to reclaim
+disk space from old converters. The next conversion recreates its engine.
+
 ## Direct download
 
 Download one file from [GitHub Releases](https://github.com/upendra7470/clip/releases/latest):

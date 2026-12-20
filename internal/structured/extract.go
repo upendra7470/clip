@@ -45,10 +45,10 @@ type Payload struct {
 
 func ValidateSchema(schema string) error {
 	switch strings.ToLower(schema) {
-	case "invoice", "receipt", "form", "table":
+	case "invoice", "receipt", "form", "table", "exam":
 		return nil
 	default:
-		return fmt.Errorf("unsupported schema %q (use invoice, receipt, form, or table)", schema)
+		return fmt.Errorf("unsupported schema %q (use invoice, receipt, form, table or exam)", schema)
 	}
 }
 
@@ -65,6 +65,8 @@ func Extract(schema string, documents []clipoutput.Document) (Payload, error) {
 		lines := meaningfulLines(input.Text)
 		result := Document{Source: input.Source, Schema: schema}
 		switch schema {
+		case "exam":
+			result.Fields = examFields(lines)
 		case "invoice":
 			result.Fields = invoiceFields(lines)
 		case "receipt":
@@ -102,6 +104,17 @@ func Render(payload Payload, format string) (string, error) {
 	default:
 		return "", fmt.Errorf("structured extraction supports text, markdown, json, jsonl, or csv")
 	}
+}
+
+func examFields(lines []line) []Field {
+	var fields []Field
+	appendLabeled(&fields, lines, "subject_code", 0.98, "subject code", "course code", "paper code")
+	appendLabeled(&fields, lines, "subject", 0.95, "subject name", "course name", "subject:")
+	appendLabeled(&fields, lines, "exam_date", 0.94, "exam date", "date:")
+	appendLabeled(&fields, lines, "duration", 0.94, "duration", "time allowed", "time:")
+	appendLabeled(&fields, lines, "max_marks", 0.98, "maximum marks", "max marks", "max. marks")
+	appendLabeled(&fields, lines, "regulation", 0.96, "regulation")
+	return uniqueFields(fields)
 }
 
 func invoiceFields(lines []line) []Field {

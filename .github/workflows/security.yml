@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - main
+      - "feature/v6*"
   schedule:
     # Weekly scan every Monday at 06:00 UTC
     - cron: '0 6 * * 1'
