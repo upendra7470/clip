@@ -137,10 +137,12 @@ func (state State) Apply(version string, automatic bool) (string, error) {
 			return "", err
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	result := CheckResult{CheckedAt: time.Now().UTC()}
-	tag, updateErr := githubReleases().update(ctx, state.executable, version)
+	source := githubReleases()
+	source.beforeInstall = state.rememberPrevious
+	tag, updateErr := source.update(ctx, state.executable, version)
 	result.Installed = tag
 	if updateErr != nil {
 		var requestErr *url.Error
