@@ -5,7 +5,6 @@ import platform
 from pathlib import Path
 import re
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
 
 from docx import Document
@@ -43,7 +42,8 @@ def main():
         fresh = root / "fresh"
         old = root / "previous"
         old.mkdir()
-        env = dict(os.environ, CLIP_INSTALL_DIR=str(fresh), CLIP_PYTHON=sys.executable)
+        env = dict(os.environ, CLIP_INSTALL_DIR=str(fresh))
+        env.pop("CLIP_PYTHON", None)
         if windows:
             run(
                 "powershell",
@@ -84,7 +84,9 @@ def main():
         verify_version(binary, previous)
         run(binary, "update", env=env)
         verify_version(binary, expected)
-        run(binary, "doctor", env=env)
+        check = run(binary, "doctor", "--fix", env=env, capture_output=True, text=True)
+        if "(bundled," not in check.stdout:
+            raise RuntimeError("Expected a bundled conversion engine after upgrade.")
         source, target = root / "sample.pdf", root / "sample.docx"
         canvas = Canvas(str(source))
         canvas.drawString(40, 760, "Clip upgrade conversion works")
