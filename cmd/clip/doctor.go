@@ -6,12 +6,14 @@ import (
 	"os"
 	"os/exec"
 
+	"github.com/upendra7470/clip/internal/converter"
 	"github.com/upendra7470/clip/parsers/ocr"
 )
 
 func runDoctor(args []string, stdout, stderr io.Writer) int {
-	if len(args) != 0 {
-		fmt.Fprintln(stderr, "Usage: clip doctor")
+	fix := len(args) == 1 && args[0] == "--fix"
+	if len(args) != 0 && !fix {
+		fmt.Fprintln(stderr, "Usage: clip doctor [--fix]")
 		return 2
 	}
 	fmt.Fprintf(stdout, "Clip: %s\n", version)
@@ -28,10 +30,28 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 	} else {
 		fmt.Fprintln(stdout, "OCR: unavailable; install an official bundled Clip release for offline OCR")
 	}
-	if command := findConversionCommand(nil); command != nil {
+	if converter.Bundled() && os.Getenv("CLIP_PYTHON") == "" {
+		if !fix {
+			fmt.Fprintln(stdout, "Conversion: bundled (run clip doctor --fix to install or verify)")
+			return 0
+		}
+		path, err := converter.Engine()
+		if err != nil {
+			fmt.Fprintln(stderr, "Check your user cache permissions and free space:", err)
+			return 1
+		}
+		if err := exec.Command(path, "--conversions").Run(); err != nil {
+			fmt.Fprintln(stderr, "Conversion self-test failed:", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "Conversion: ready (bundled, %s)\n", path)
+	} else if command := findConversionCommand(nil); command != nil {
 		fmt.Fprintf(stdout, "Conversion: ready (%s)\n", command.Path)
 	} else {
 		fmt.Fprintln(stdout, "Conversion: unavailable; install clip-ocr-python and set CLIP_PYTHON to its interpreter")
+		if fix {
+			return 1
+		}
 	}
 	return 0
 }

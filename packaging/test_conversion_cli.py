@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--binary", type=Path, help="test an existing release candidate")
+parser.add_argument("--bundled", action="store_true")
 args = parser.parse_args()
 
 with tempfile.TemporaryDirectory() as folder:
@@ -29,8 +30,10 @@ with tempfile.TemporaryDirectory() as folder:
     canvas.drawString(50, 750, 'JNTUH conversion works')
     canvas.save()
     environment = dict(os.environ, CLIP_PYTHON=sys.executable)
+    if args.bundled:
+        environment.pop("CLIP_PYTHON", None)
     doctor = subprocess.run(
-        [str(executable), "doctor"],
+        [str(executable), "doctor", "--fix"],
         env=environment,
         check=True,
         capture_output=True,
@@ -38,7 +41,7 @@ with tempfile.TemporaryDirectory() as folder:
         encoding="utf-8",
         errors="replace",
     )
-    if "Conversion: ready" not in doctor.stdout:
+    if "Conversion: ready" not in doctor.stdout or (args.bundled and "(bundled," not in doctor.stdout):
         raise RuntimeError(doctor.stdout)
     subprocess.run(
         [str(executable), '--convert', str(source), 'to', str(target)],
