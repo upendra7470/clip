@@ -30,6 +30,10 @@ func (c *invocation) document() int {
 		return 1
 	}
 	isRemoteURL := strings.Contains(filePath, "://")
+	if isRemoteURL && c.offline {
+		fmt.Fprintln(c.stderr, "Offline mode blocks URL input. Choose a local file.")
+		return 1
+	}
 	if isRemoteURL && c.cache {
 		fmt.Fprintln(c.stderr, "URL inputs cannot be cached.")
 		return 1

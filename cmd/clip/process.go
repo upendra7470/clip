@@ -112,6 +112,10 @@ func (c *invocation) process() int {
 		case autoinput.Path:
 			c.inputArgs = []string{input.Value}
 		case autoinput.URL:
+			if c.offline {
+				fmt.Fprintln(c.stderr, "Offline mode blocks clipboard URLs.")
+				return 1
+			}
 			download, err := fetchRemoteInput(ctx, input.Value)
 			if err != nil {
 				fmt.Fprintf(c.stderr, "Error: %v\n", err)
