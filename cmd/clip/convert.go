@@ -14,16 +14,16 @@ import (
 )
 
 // Conversion uses the Python document engines. Keeping the existing Go binary
-// as the entry point preserves `clip --convert INPUT to OUTPUT` on all platforms.
+// as the entry point preserves `clip --convert INPUT to OUTPUT [--mode fast|balanced|layout] [--report]` on all platforms.
 var conversionRunner = executeConversion
 
 func runConversion(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 1 && args[0] == "--help" {
-		fmt.Fprintln(stdout, "Usage: clip --convert INPUT to OUTPUT\nRun clip --conversions for supported formats. Existing files are never overwritten.")
+		fmt.Fprintln(stdout, "Usage: clip --convert INPUT to OUTPUT [--mode fast|balanced|layout] [--report]\nRun clip --conversions for supported formats. Existing files are never overwritten.")
 		return 0
 	}
-	if len(args) != 3 || args[1] != "to" {
-		fmt.Fprintln(stderr, "Usage: clip --convert INPUT to OUTPUT (quote filenames containing spaces)")
+	if len(args) < 3 || args[1] != "to" {
+		fmt.Fprintln(stderr, "Usage: clip --convert INPUT to OUTPUT [--mode fast|balanced|layout] [--report] (quote filenames containing spaces)")
 		return 1
 	}
 	return conversionRunner(append([]string{"--convert"}, args...), stdout, stderr)

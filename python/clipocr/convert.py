@@ -139,12 +139,12 @@ def _sheets(source):
         book.close()
 
 
-def _units(source):
+def _units(source, mode="balanced", language="auto"):
     budget = documents.TextBudget(MAX_TEXT)
     if source.suffix.lower() in documents.IMAGES:
         from .scan import recognize
 
-        return budget.collect(recognize(_rgb(image)) for image, _ in _frames(source))
+        return budget.collect(recognize(_rgb(image), language=language) for image, _ in _frames(source))
     if source.suffix.lower() in {".csv", ".tsv", ".xlsx"}:
         sections = []
         for _, rows in _sheets(source):
@@ -156,7 +156,7 @@ def _units(source):
                 )
             sections.append("".join(budget.units[start:]).removesuffix("\n"))
         return sections
-    return documents.extract(source, max_text=MAX_TEXT)
+    return documents.extract(source, max_text=MAX_TEXT, language=language, layout="plain" if mode == "fast" else "auto")
 
 
 def _text_pdf(units, target):
@@ -254,8 +254,12 @@ def _image_pdf(source, target):
     canvas.save()
 
 
-def _write_pdf_page_to_word(document, unit, number_on_page):
-    from docx.shared import Pt
+def _write_pdf_page_to_word(document, unit, number_on_page, fonts=None, stats=None):
+    from collections import Counter
+    from .word import paragraph
+
+    if stats is None:
+        stats = Counter()
     from .editor.tables import detect_all
     from .pdf_layout import column_blocks
 
@@ -318,15 +322,20 @@ def _write_pdf_page_to_word(document, unit, number_on_page):
             number = end + 1
         else:
             line = lines[number - 1]
-            paragraph = document.add_paragraph()
-            run = paragraph.add_run(line)
-            if re.search(r"\S {2,}\S", line):
-                run.font.name = "Courier New"
-                run.font.size = Pt(9)
+            # Merge wrapped prose without flattening lists, aligned rows or headings.
+            while (
+                len(line) >= 48 and line[-1:].isalnum() and number < len(lines)
+                and number + 1 not in by_start and number + 1 not in columns
+                and lines[number][:1].islower() and "  " not in line
+                and "  " not in lines[number] and len(line) < 2048
+            ):
+                line += " " + lines[number]
+                number += 1
+            paragraph(document, line, fonts or {}, stats)
             number += 1
 
 
-def _write_content(source, target, units):
+def _write_content(source, target, units, mode, stats):
     ext = target.suffix.lower()
     payload = {'source': source.name, 'sections': units}
     if ext in {'.json', '.yaml', '.yml'} and source.suffix.lower() in {
@@ -380,12 +389,26 @@ def _write_content(source, target, units):
         from docx import Document
 
         document = Document()
-        for index, unit in enumerate(units):
-            if index and source.suffix.lower() == '.pdf':
-                document.add_page_break()
-            if source.suffix.lower() == ".pdf":
-                _write_pdf_page_to_word(document, unit, index + 1)
+        if source.suffix.lower() == ".pdf" and mode != "fast":
+            from . import word
+            from contextlib import closing
+
+            if mode == "layout":
+                word.facsimile(document, _frames(source), stats)
             else:
+                with closing(word.pages(source)) as pages:
+                    for i, unit in enumerate(word.margins(document, units)):
+                        page = next(pages)
+                        if i:
+                            document.add_page_break()
+                        _write_pdf_page_to_word(document, unit, i + 1, word.font_map(page), stats)
+                        word.add_figures(document, page, stats)
+                        stats["pages"] += 1
+            stats["tables"] = len(document.tables)
+        else:
+            for index, unit in enumerate(units):
+                if index and source.suffix.lower() == ".pdf":
+                    document.add_page_break()
                 for line in unit.split("\n"):
                     document.add_paragraph(line)
         document.save(target)
@@ -451,7 +474,7 @@ def _write_csv(rows, target):
         )
 
 
-def _stage_outputs(source, target, stage):
+def _stage_outputs(source, target, stage, mode, stats, language):
     staged_target = stage / target.name
     source_ext = source.suffix.lower()
     target_ext = target.suffix.lower()
@@ -462,7 +485,7 @@ def _stage_outputs(source, target, stage):
         raster_source = source
         if source_ext not in documents.IMAGES | {'.pdf'}:
             raster_source = stage / 'intermediate.pdf'
-            _text_pdf(_units(source), raster_source)
+            _text_pdf(_units(source, mode, language), raster_source)
         outputs = []
         for page_number, (image, _) in enumerate(_frames(raster_source), 1):
             page_path = stage / f'{target.stem}-{page_number:03d}{target_ext}'
@@ -493,7 +516,9 @@ def _stage_outputs(source, target, stage):
         structured = (
             source_ext in structured_formats and target_ext in structured_formats
         )
-        _write_content(source, staged_target, [] if structured else _units(source))
+        units = [] if structured or mode == "layout" else _units(source, mode, language)
+        stats["characters"] = sum(map(len, units))
+        _write_content(source, staged_target, units, mode, stats)
     return [staged_target]
 
 
@@ -519,9 +544,16 @@ def _publish_outputs(staged_paths, directory):
     return destinations
 
 
-def convert(source, destination):
+def convert(source, destination, *, mode="balanced", report=False, language="auto"):
+    from collections import Counter
+
+    stats = Counter()
     source = Path(source).expanduser().resolve()
     target = Path(destination).expanduser().absolute()
+    if mode not in {"balanced", "fast", "layout"}:
+        raise ValueError("Choose fast, balanced or layout.")
+    if mode == "layout" and (source.suffix.lower(), target.suffix.lower()) != (".pdf", ".docx"):
+        raise ValueError("Layout mode requires PDF to DOCX.")
     documents.validate_file(source)
     if source.suffix.lower() not in INPUTS or target.suffix.lower() not in TARGETS:
         raise ValueError(
@@ -538,7 +570,13 @@ def convert(source, destination):
     with tempfile.TemporaryDirectory(
         prefix='.clip-convert-', dir=target.parent
     ) as folder:
-        outputs = _stage_outputs(source, target, Path(folder))
+        outputs = _stage_outputs(source, target, Path(folder), mode, stats, language)
+        if report:
+            path = Path(folder) / (target.name + ".report.json")
+            details = {"mode": mode, "outputs": len(outputs), **stats,
+                       "review": "Visual pages only" if mode == "layout" else "Check OCR, tables and reading order"}
+            path.write_text(json.dumps(details, indent=2), encoding="utf-8")
+            outputs.append(path)
         if not outputs:
             raise ValueError('Conversion produced no output.')
         _check_output_size(outputs)
@@ -548,11 +586,21 @@ def convert(source, destination):
 
 
 def main(args):
-    if len(args) != 3 or args[1] != 'to':
-        raise ValueError(
-            'Usage: --convert INPUT to OUTPUT (quote filenames containing spaces)'
-        )
-    result = convert(args[0], args[2])
+    import argparse
+
+    parser = argparse.ArgumentParser(prog="clip convert")
+    parser.add_argument("source", type=Path)
+    parser.add_argument("to", choices=["to"])
+    parser.add_argument("destination")
+    parser.add_argument("--mode", choices=("fast", "balanced", "layout"), default="balanced")
+    parser.add_argument("--report", action="store_true")
+    parser.add_argument("--lang", default="auto")
+    options = parser.parse_args(args)
+    destination = options.destination
+    if "." + destination.lower() in TARGETS:
+        destination = options.source.with_suffix("." + destination.lower())
+    result = convert(options.source, destination, mode=options.mode,
+                     report=options.report, language=options.lang)
     for path in result:
-        print(f'Saved: {path}')
+        print(f"Saved: {path}")
     return 0
