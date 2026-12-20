@@ -15,7 +15,7 @@ Requirements: Go 1.26+ (see `go.mod`).
 
 ## Where to start
 
-Start in `cmd/clip/main.go` to follow a Go CLI invocation. The command
+Follow a command from `cmd/clip/root.go` to `options.go`, `validation.go` and `process.go`. Each call owns its flag values and streams. The command
 selects a parser, extracts document text, then sends the result to stdout,
 a file, or the clipboard. Built-in formats are registered in
 `cmd/clip/parsers.go`. Output and manifest handling lives in
@@ -43,7 +43,7 @@ tests/               Integration tests
 1. Create a new package under `parsers/<format>/`.
 2. Implement the interfaces from `internal/parser` (`Parser`, plus `RangeParser` / `DocumentLister` if applicable). Look at `parsers/csv/parser.go` for a simple reference implementation.
 3. Enforce the shared safety limits from `internal/security` (max file size, bounded reads).
-4. Register the parser in `cmd/clip/main.go`.
+4. Register the parser in `cmd/clip/parsers.go`.
 5. Add unit tests in the same package covering: missing file, empty file, invalid content, successful extraction, and range extraction (including open-ended ranges like `2-`).
 
 ## Code Style
