@@ -71,7 +71,7 @@ type options struct {
 
 func (opts *options) bind(flagSet *flag.FlagSet) {
 	flagSet.BoolVar(&opts.cache, "cache", false, "Cache local extraction results on disk for up to 24 hours")
-	flagSet.BoolVar(&opts.stream, "stream", false, "Stream ordered directory results with --stdout --format jsonl")
+	flagSet.BoolVar(&opts.stream, "stream", false, "Stream a .txt file or a JSONL directory to stdout")
 	flagSet.BoolVar(&opts.helpFlag, "help", false, "Show help message")
 	flagSet.BoolVar(&opts.helpAllFlag, "help-all", false, "List all command-line options")
 	flagSet.BoolVar(&opts.hFlag, "h", false, "Show help message")
@@ -86,7 +86,7 @@ func (opts *options) bind(flagSet *flag.FlagSet) {
 	flagSet.BoolVar(&opts.smartFlag, "smart", false, "Enable OCR cleanup and structure-preserving Markdown output")
 	flagSet.BoolVar(&opts.enhanceFlag, "enhance", false, "Use multi-pass preprocessing for difficult OCR")
 	flagSet.BoolVar(&opts.recursiveFlag, "recursive", false, "Process supported files in subdirectories")
-	flagSet.StringVar(&opts.languageFlag, "lang", "auto", "OCR language from an installed model pack")
+	flagSet.StringVar(&opts.languageFlag, "lang", "auto", "OCR language (auto, en, te, eng+tel, hi, ta, kn or installed pack)")
 	flagSet.StringVar(&opts.completionFlag, "completion", "", "Print shell completion: bash, zsh, fish, or powershell")
 	flagSet.BoolVar(&opts.imageFlag, "image", false, "Extract an image with layout-aware OCR")
 	flagSet.BoolVar(&opts.pdfFlag, "pdf", false, "Extract a PDF while preserving its layout")
@@ -101,7 +101,7 @@ func (opts *options) bind(flagSet *flag.FlagSet) {
 	flagSet.StringVar(&opts.searchFlag, "search", "", "Search the local document index")
 	flagSet.StringVar(&opts.libraryFlag, "library", "", "Use a specific local document index file")
 	flagSet.IntVar(&opts.limitFlag, "limit", searchindex.DefaultResultMax, "Maximum number of search results")
-	flagSet.StringVar(&opts.schemaFlag, "schema", "", "Extract structured data: invoice, receipt, form, or table")
+	flagSet.StringVar(&opts.schemaFlag, "schema", "", "Extract structured data: invoice, receipt, form, table or exam")
 	flagSet.BoolVar(&opts.tablesFlag, "tables", false, "Extract detected tabular rows as structured data")
 	flagSet.BoolVar(&opts.modelsFlag, "models", false, "List installed OCR model packs")
 	flagSet.StringVar(&opts.modelInstallFlag, "model-install", "", "Install a verified OCR model pack directory")
@@ -129,4 +129,20 @@ func (opts *options) bind(flagSet *flag.FlagSet) {
 	flagSet.BoolVar(&opts.stdinFlag, "stdin", false, "Read one document or text stream from standard input")
 	flagSet.StringVar(&opts.stdinNameFlag, "stdin-name", "", "Filename hint for stdin, required for ZIP-based formats")
 	flagSet.IntVar(&opts.jobsFlag, "jobs", 1, "Parallel workers for directory extraction (1-16)")
+}
+
+func (o *options) usesCapture() bool {
+	return o.autoFlag || o.clipboardFlag || o.watchFlag || o.screenFlag
+}
+
+func (o *options) usesLibrary() bool {
+	return o.indexFlag || o.searchFlag != ""
+}
+
+func (o *options) managesModels() bool {
+	return o.modelsFlag || o.modelInstallFlag != "" || o.modelUseFlag != "" || o.modelRemoveFlag != ""
+}
+
+func (o *options) managesPresets() bool {
+	return o.presetsFlag || o.presetSaveFlag != "" || o.presetRunFlag != "" || o.presetDeleteFlag != ""
 }

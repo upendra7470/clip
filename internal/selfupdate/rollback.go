@@ -44,6 +44,10 @@ func (s State) previous(current string) (string, error) {
 
 // Rollback reuses release verification. Never execute a loose backup binary.
 func (s State) Rollback(current string) (string, error) {
+	return s.rollback(current, githubReleases())
+}
+
+func (s State) rollback(current string, source releaseSource) (string, error) {
 	lock, err := s.lock()
 	if err != nil {
 		return "", err
@@ -58,7 +62,7 @@ func (s State) Rollback(current string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	installed, err := githubReleases().install(ctx, s.executable, current, tag)
+	installed, err := source.install(ctx, s.executable, current, tag)
 	if err != nil {
 		return "", err
 	}

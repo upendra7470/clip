@@ -102,8 +102,20 @@ func (c *invocation) document() int {
 		fmt.Fprintf(c.stderr, "Error: file size %d bytes exceeds maximum allowed %d bytes\n", info.Size(), security.MaxInputFileSize)
 		return 1
 	}
+	if c.stream && c.outputFormat == "text" {
+		if info.IsDir() || !strings.EqualFold(filepath.Ext(resolvedPath), ".txt") || isRemoteURL || rangeObj != nil ||
+			c.jobsFlag != 1 || c.chunkSize != 0 || c.cache || c.imageFlag || c.pdfFlag || c.enhanceFlag || c.recursiveFlag {
+			fmt.Fprintln(c.stderr, "Use --stream --stdout with one local .txt file, or --format jsonl for a directory.")
+			return 1
+		}
+		if err := streamText(ctx, resolvedPath, c.stdout); err != nil {
+			fmt.Fprintln(c.stderr, err)
+			return 1
+		}
+		return 0
+	}
 	if c.stream && !info.IsDir() {
-		fmt.Fprintln(c.stderr, "--stream requires a directory.")
+		fmt.Fprintln(c.stderr, "JSONL streaming requires a directory.")
 		return 1
 	}
 	if !info.IsDir() && c.jobsFlag != 1 {

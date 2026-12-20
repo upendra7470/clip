@@ -56,6 +56,7 @@ type Result struct {
 	Path    string `json:"path"`
 	Type    string `json:"type,omitempty"`
 	Score   int    `json:"score"`
+	Line    int    `json:"line"`
 	Snippet string `json:"snippet"`
 }
 
@@ -163,6 +164,11 @@ func Update(ctx context.Context, indexPath, root string, paths []string, extract
 }
 
 func Search(index Index, query string, limit int) ([]Result, error) {
+	query = strings.TrimSpace(query)
+	exact := len(query) >= 2 && query[0] == '"' && query[len(query)-1] == '"'
+	if exact {
+		query = strings.TrimSpace(query[1 : len(query)-1])
+	}
 	terms := tokenize(query)
 	if len(terms) == 0 {
 		return nil, fmt.Errorf("search query must contain a letter or number")
@@ -194,8 +200,22 @@ func Search(index Index, query string, limit int) ([]Result, error) {
 		if phrase != "" && strings.Contains(lower, phrase) {
 			score += 50
 			first = strings.Index(lower, phrase)
+		} else if exact {
+			continue
 		}
-		results = append(results, Result{Path: document.Path, Type: document.Type, Score: score, Snippet: snippet(document.Text, first)})
+		// Case folding may change byte lengths before the match.
+		line := 1 + strings.Count(lower[:first], "\n")
+		if len(lower) != len(document.Text) {
+			count := utf8.RuneCountInString(lower[:first])
+			for offset := range document.Text {
+				if count == 0 {
+					first = offset
+					break
+				}
+				count--
+			}
+		}
+		results = append(results, Result{Path: document.Path, Type: document.Type, Score: score, Line: line, Snippet: snippet(document.Text, first)})
 	}
 	sort.Slice(results, func(i, j int) bool {
 		if results[i].Score != results[j].Score {
@@ -217,7 +237,7 @@ func Render(results []Result, format string) (string, error) {
 		}
 		var output strings.Builder
 		for index, result := range results {
-			fmt.Fprintf(&output, "%d. %s\n   score: %d\n   %s\n", index+1, result.Path, result.Score, result.Snippet)
+			fmt.Fprintf(&output, "%d. %s (line %d)\n   score: %d\n   %s\n", index+1, result.Path, result.Line, result.Score, result.Snippet)
 		}
 		return strings.TrimSpace(output.String()), nil
 	case "json":
@@ -292,7 +312,7 @@ func tokenize(value string) []string {
 		word.Reset()
 	}
 	for _, value := range strings.ToLower(value) {
-		if unicode.IsLetter(value) || unicode.IsDigit(value) {
+		if unicode.IsLetter(value) || unicode.IsDigit(value) || (word.Len() > 0 && unicode.IsMark(value)) {
 			word.WriteRune(value)
 		} else {
 			flush()

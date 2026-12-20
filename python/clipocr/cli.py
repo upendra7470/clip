@@ -98,7 +98,7 @@ def parser():
         action="store_true",
         help="open a local document in the desktop editor",
     )
-    modes.add_argument("--schema", choices=("invoice", "receipt", "form", "table"))
+    modes.add_argument("--schema", choices=("invoice", "receipt", "form", "table", "exam"))
     modes.add_argument("--tables", action="store_const", const="table", dest="schema")
     modes.add_argument("--summarize", action="store_true")
     modes.add_argument("--ask")

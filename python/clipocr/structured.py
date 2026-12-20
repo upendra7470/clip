@@ -12,6 +12,14 @@ TOTALS = (
     ("tax", 0.95, ("tax", "vat", "gst")),
 )
 SCHEMAS = {
+    "exam": (
+        ("subject_code", 0.98, ("subject code", "course code", "paper code")),
+        ("subject", 0.95, ("subject name", "course name", "subject:")),
+        ("exam_date", 0.94, ("exam date", "date:")),
+        ("duration", 0.94, ("duration", "time allowed", "time:")),
+        ("max_marks", 0.98, ("maximum marks", "max marks", "max. marks")),
+        ("regulation", 0.96, ("regulation",)),
+    ),
     "invoice": (
         ("invoice_number", 0.98, ("invoice number", "invoice no", "invoice #")),
         ("invoice_date", 0.94, ("invoice date", "date")),
@@ -62,7 +70,7 @@ def _fields(schema, lines):
         number, first = lines[0]
         if schema == "receipt":
             fields.append(_field("merchant", first, 0.80, number))
-        elif len(_key_value(first)) == 1:
+        elif schema == "invoice" and len(_key_value(first)) == 1:
             fields.append(_field("vendor", first, 0.70, number))
     for name, confidence, aliases in SCHEMAS[schema]:
         for alias in aliases:

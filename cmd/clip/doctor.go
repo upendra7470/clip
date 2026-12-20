@@ -48,7 +48,11 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 	} else if command := findConversionCommand(nil); command != nil {
 		fmt.Fprintf(stdout, "Conversion: ready (%s)\n", command.Path)
 	} else {
-		fmt.Fprintln(stdout, "Conversion: unavailable; install clip-ocr-python and set CLIP_PYTHON to its interpreter")
+		if os.Getenv("CLIP_PYTHON") != "" {
+			fmt.Fprintln(stdout, "Conversion: invalid CLIP_PYTHON override. Unset it or select a compatible interpreter.")
+		} else {
+			fmt.Fprintln(stdout, "Conversion: unavailable. Install a bundled release or select a Clip Python interpreter with CLIP_PYTHON.")
+		}
 		if fix {
 			return 1
 		}

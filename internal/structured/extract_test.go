@@ -54,3 +54,14 @@ func TestExtractTableAndRenderCSV(t *testing.T) {
 		t.Fatalf("CSV = %q", rendered)
 	}
 }
+
+func TestExamFields(t *testing.T) {
+	result, err := Extract("exam", []clipoutput.Document{{Text: "Subject Code: EC201\nSubject: Circuits\nMax. Marks: 70"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := result.Documents[0].Fields
+	if len(fields) != 3 || fields[1].Value != "Circuits" || fields[2].SourceLine != 3 {
+		t.Fatalf("fields = %#v", fields)
+	}
+}

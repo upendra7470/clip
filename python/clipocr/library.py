@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import unicodedata
 import sqlite3
 import stat
 import time
@@ -88,21 +89,45 @@ def index_files(paths, extract, library):
     return changed
 
 
+def keywords(text):
+    """Keep combining marks with the preceding letter in Indic scripts."""
+    words = set()
+    token = []
+    for char in unicodedata.normalize("NFC", text.casefold()):
+        if char.isalnum() or (token and unicodedata.category(char).startswith("M")):
+            token.append(char)
+        elif token:
+            words.add("".join(token))
+            token.clear()
+    if token:
+        words.add("".join(token))
+    return words
+
+
 def search(query, library, limit):
-    terms = set(re.findall(r"\w+", query.casefold()))
+    import heapq
+
+    query = query.strip().casefold()
+    exact = len(query) > 1 and query.startswith('"') and query.endswith('"')
+    if exact:
+        query = query[1:-1].strip()
+    terms = keywords(query)
     if not terms:
         raise ValueError("search requires words")
-    matches = []
-    with closing(_db(library)) as db, db:
-        for source, text in db.execute(
-            "SELECT source, content FROM documents ORDER BY source"
-        ):
+
+    def matches(db):
+        for source, text in db.execute("SELECT source, content FROM documents"):
             for number, line in enumerate(text.splitlines(), 1):
-                score = len(terms.intersection(re.findall(r"\w+", line.casefold())))
-                if score:
-                    matches.append((score, source, number, line))
-    ordered = sorted(matches, key=lambda match: (-match[0], match[1], match[2]))
-    return [(f"{source}:{number}", line) for _, source, number, line in ordered[:limit]]
+                phrase = query in line.casefold()
+                if exact and not phrase:
+                    continue
+                score = len(terms & keywords(line))
+                if score or phrase:
+                    yield (-score - int(phrase), source, number, line)
+
+    with closing(_db(library)) as db:
+        ordered = heapq.nsmallest(limit, matches(db))
+    return [(f"{source}:{number}", line) for _, source, number, line in ordered]
 
 
 def preset_path(name):

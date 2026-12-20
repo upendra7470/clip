@@ -3,7 +3,7 @@ name: Clip Editor Bundles
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main, "feature/v5*"]
+    branches: [main, "feature/v5*", "feature/v6*"]
     paths: ["python/**", "tests/python/**", "packaging/**", "pyproject.toml", ".github/workflows/editor.yml"]
   push:
     branches: [main]

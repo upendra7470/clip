@@ -27,7 +27,7 @@ func (c *invocation) validateInput() int {
 			fmt.Fprintln(c.stderr, "Error: --stdin does not accept a separate filename or range")
 			return 1
 		}
-		if c.autoFlag || c.clipboardFlag || c.watchFlag || c.screenFlag || c.indexFlag || c.searchFlag != "" || c.watchFolderFlag != "" || c.listFlag || c.inspectFlag || c.modelsFlag || c.modelInstallFlag != "" || c.modelUseFlag != "" || c.modelRemoveFlag != "" || c.presetsFlag || c.presetSaveFlag != "" || c.presetRunFlag != "" || c.presetDeleteFlag != "" {
+		if c.usesCapture() || c.usesLibrary() || c.watchFolderFlag != "" || c.listFlag || c.inspectFlag || c.managesModels() || c.managesPresets() {
 			fmt.Fprintln(c.stderr, "Error: --stdin cannot be combined with another input mode or inspection")
 			return 1
 		}
@@ -40,11 +40,11 @@ func (c *invocation) validateInput() int {
 			return 1
 		}
 	}
-	if c.jobsFlag != 1 && (c.autoFlag || c.clipboardFlag || c.watchFlag || c.screenFlag || c.indexFlag || c.searchFlag != "" || c.watchFolderFlag != "" || c.searchableFlag || c.listFlag || c.inspectFlag) {
+	if c.jobsFlag != 1 && (c.usesCapture() || c.usesLibrary() || c.watchFolderFlag != "" || c.searchableFlag || c.listFlag || c.inspectFlag) {
 		fmt.Fprintln(c.stderr, "Error: --jobs applies only to directory extraction")
 		return 1
 	}
-	if c.jobsFlag != 1 && (c.modelsFlag || c.modelInstallFlag != "" || c.modelUseFlag != "" || c.modelRemoveFlag != "" || c.presetsFlag || c.presetSaveFlag != "" || c.presetRunFlag != "" || c.presetDeleteFlag != "") {
+	if c.jobsFlag != 1 && (c.managesModels() || c.managesPresets()) {
 		fmt.Fprintln(c.stderr, "Error: --jobs cannot be combined with management commands")
 		return 1
 	}
@@ -79,7 +79,7 @@ func (c *invocation) validateOptions() int {
 		return 1
 	}
 	if c.intelligenceCommands > 0 {
-		if c.schemaValue != "" || c.tablesFlag || c.autoFlag || c.clipboardFlag || c.watchFlag || c.screenFlag || c.searchableFlag || c.listFlag || c.inspectFlag || c.indexFlag || c.searchFlag != "" || c.watchFolderFlag != "" {
+		if c.schemaValue != "" || c.tablesFlag || c.usesCapture() || c.searchableFlag || c.listFlag || c.inspectFlag || c.usesLibrary() || c.watchFolderFlag != "" {
 			fmt.Fprintln(c.stderr, "Error: document intelligence requires file or directory input and cannot be combined with other analysis modes")
 			return 1
 		}
@@ -106,7 +106,7 @@ func (c *invocation) validateOptions() int {
 		return 1
 	}
 	if c.sensitiveFlag {
-		if c.intelligenceCommands > 0 || c.schemaValue != "" || c.tablesFlag || c.autoFlag || c.clipboardFlag || c.watchFlag || c.screenFlag || c.searchableFlag || c.listFlag || c.inspectFlag || c.indexFlag || c.searchFlag != "" || c.watchFolderFlag != "" {
+		if c.intelligenceCommands > 0 || c.schemaValue != "" || c.tablesFlag || c.usesCapture() || c.searchableFlag || c.listFlag || c.inspectFlag || c.usesLibrary() || c.watchFolderFlag != "" {
 			fmt.Fprintln(c.stderr, "Error: --sensitive requires file or directory input and cannot be combined with another analysis mode")
 			return 1
 		}
@@ -115,12 +115,12 @@ func (c *invocation) validateOptions() int {
 			return 1
 		}
 	}
-	if c.redactFlag && (c.autoFlag || c.clipboardFlag || c.watchFlag || c.screenFlag || c.searchableFlag || c.listFlag || c.inspectFlag || c.indexFlag || c.searchFlag != "" || c.watchFolderFlag != "") {
+	if c.redactFlag && (c.usesCapture() || c.searchableFlag || c.listFlag || c.inspectFlag || c.usesLibrary() || c.watchFolderFlag != "") {
 		fmt.Fprintln(c.stderr, "Error: --redact currently requires file or directory input")
 		return 1
 	}
 	if c.manifestFlag != "" {
-		if c.autoFlag || c.clipboardFlag || c.watchFlag || c.screenFlag || c.searchableFlag || c.listFlag || c.inspectFlag || c.indexFlag || c.searchFlag != "" || c.watchFolderFlag != "" {
+		if c.usesCapture() || c.searchableFlag || c.listFlag || c.inspectFlag || c.usesLibrary() || c.watchFolderFlag != "" {
 			fmt.Fprintln(c.stderr, "Error: --manifest requires file or directory extraction")
 			return 1
 		}
@@ -146,7 +146,7 @@ func (c *invocation) validateOptions() int {
 		return 1
 	}
 	if c.qualityFlag {
-		if c.intelligenceCommands > 0 || c.sensitiveFlag || c.redactFlag || c.schemaValue != "" || c.tablesFlag || c.autoFlag || c.clipboardFlag || c.watchFlag || c.screenFlag || c.searchableFlag || c.listFlag || c.inspectFlag || c.indexFlag || c.searchFlag != "" || c.watchFolderFlag != "" {
+		if c.intelligenceCommands > 0 || c.sensitiveFlag || c.redactFlag || c.schemaValue != "" || c.tablesFlag || c.usesCapture() || c.searchableFlag || c.listFlag || c.inspectFlag || c.usesLibrary() || c.watchFolderFlag != "" {
 			fmt.Fprintln(c.stderr, "Error: --quality requires file or directory input and cannot be combined with another analysis mode")
 			return 1
 		}
@@ -175,7 +175,7 @@ func (c *invocation) validateOptions() int {
 			fmt.Fprintf(c.stderr, "Error: %v\n", err)
 			return 1
 		}
-		if c.autoFlag || c.clipboardFlag || c.watchFlag || c.screenFlag || c.searchableFlag || c.listFlag || c.inspectFlag || c.indexFlag || c.searchFlag != "" {
+		if c.usesCapture() || c.searchableFlag || c.listFlag || c.inspectFlag || c.usesLibrary() {
 			fmt.Fprintln(c.stderr, "Error: structured extraction requires a file or directory input")
 			return 1
 		}
@@ -197,7 +197,7 @@ func (c *invocation) validateOptions() int {
 		return 1
 	}
 	if c.watchFolderFlag != "" {
-		if c.autoFlag || c.clipboardFlag || c.watchFlag || c.screenFlag || c.imageFlag || c.pdfFlag || c.searchableFlag || c.listFlag || c.inspectFlag || c.indexFlag || c.searchFlag != "" {
+		if c.usesCapture() || c.imageFlag || c.pdfFlag || c.searchableFlag || c.listFlag || c.inspectFlag || c.usesLibrary() {
 			fmt.Fprintln(c.stderr, "Error: --watch-folder cannot be combined with other input modes")
 			return 1
 		}
@@ -210,7 +210,7 @@ func (c *invocation) validateOptions() int {
 			return 1
 		}
 	}
-	if (c.indexFlag || c.searchFlag != "") && (c.autoFlag || c.clipboardFlag || c.watchFlag || c.screenFlag || c.imageFlag || c.pdfFlag || c.searchableFlag || c.listFlag || c.inspectFlag) {
+	if c.usesLibrary() && (c.usesCapture() || c.imageFlag || c.pdfFlag || c.searchableFlag || c.listFlag || c.inspectFlag) {
 		fmt.Fprintln(c.stderr, "Error: local search commands cannot be combined with other input modes")
 		return 1
 	}

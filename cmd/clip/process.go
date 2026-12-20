@@ -42,9 +42,17 @@ func (c *invocation) process() int {
 			return 1
 		}
 	}
-	if c.stream && (!c.stdoutFlag || c.outputFormat != clipoutput.JSONL || c.manifestFlag != "" || c.qualityFlag || c.redactFlag || c.sensitiveFlag || c.intelligenceCommands > 0 || c.schemaValue != "" || c.searchFlag != "" || c.watchFolderFlag != "" || c.autoFlag || c.clipboardFlag || c.screenFlag || c.watchFlag || c.inspectFlag || c.listFlag) {
-		fmt.Fprintln(c.stderr, "Use --stream --stdout --format jsonl with a directory and no analysis flags.")
-		return 1
+	if c.stream {
+		if !c.stdoutFlag || c.outputPath != "" || c.manifestFlag != "" || c.qualityFlag || c.redactFlag || c.sensitiveFlag ||
+			c.intelligenceCommands > 0 || c.schemaValue != "" || c.usesLibrary() || c.watchFolderFlag != "" ||
+			c.usesCapture() || c.inspectFlag || c.listFlag || c.searchableFlag || c.stdinFlag || c.richFlag {
+			fmt.Fprintln(c.stderr, "Use --stream --stdout without analysis or other output flags.")
+			return 1
+		}
+		if c.outputFormat != clipoutput.Text && c.outputFormat != clipoutput.JSONL {
+			fmt.Fprintln(c.stderr, "Stream a plain .txt file or use --format jsonl with a directory.")
+			return 1
+		}
 	}
 	c.inputArgs = c.flagSet.Args()
 	c.remoteSource = ""
@@ -61,7 +69,7 @@ func (c *invocation) process() int {
 	if c.watchFolderFlag != "" {
 		return c.watchFolder()
 	}
-	if c.indexFlag || c.searchFlag != "" {
+	if c.usesLibrary() {
 		return c.library()
 	}
 	if c.autoFlag {

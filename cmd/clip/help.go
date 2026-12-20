@@ -44,7 +44,7 @@ Commands
 Common options
   --offline            Place first to block network access
   --cache              Keep local extraction results on disk
-  --stream             Stream --stdout --format jsonl directory results
+  --stream             Stream .txt bytes or directory JSONL to stdout
   --stdout             Print extracted text
   --output <file>      Write the result to a file
   --format <format>    text, markdown, json, jsonl or csv

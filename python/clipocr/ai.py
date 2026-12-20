@@ -8,6 +8,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .library import keywords
+
 MAX_PASSAGES = 8
 MAX_PASSAGE_CHARS = 1800
 MAX_RESPONSE_BYTES = 1 << 20
@@ -38,7 +40,7 @@ STOP = {
 
 def passages(documents, question):
     """Select short passages by keyword overlap, retaining source line numbers."""
-    terms = set(re.findall(r'\w+', question.casefold())) - STOP
+    terms = keywords(question) - STOP
     candidates = []
     ordinal = 0
     locations = {}
@@ -49,7 +51,7 @@ def passages(documents, question):
                 excerpt = line[offset : offset + MAX_PASSAGE_CHARS].strip()
                 if not excerpt:
                     continue
-                score = len(terms & set(re.findall(r'\w+', excerpt.casefold())))
+                score = len(terms & keywords(excerpt))
                 candidate = (
                     score,
                     -ordinal,
@@ -233,7 +235,22 @@ def ask(
         raise ValueError(
             'AI request failed or returned an invalid response. Check the provider and model.'
         ) from error
-    return {'answer': answer.strip(), 'sources': sources}
+    result = {"answer": answer.strip(), "sources": sources}
+    warning = citation_warning(answer, sources)
+    if warning:
+        result["citation_warning"] = warning
+    return result
+
+
+def citation_warning(answer, sources):
+    """Check that references exist. Whether they support the claim needs review."""
+    references = set(re.findall(r"\[(S[0-9]+)\]", answer))
+    if not references:
+        return "No source references were provided. Compare the answer with the excerpts."
+    unknown = sorted(references - {item["id"] for item in sources})
+    if unknown:
+        return "Unknown source references: " + ", ".join(unknown)
+    return ""
 
 
 def render(result):
@@ -243,6 +260,7 @@ def render(result):
     )
     return (
         result['answer']
+        + ("\n\n" + result["citation_warning"] if result.get("citation_warning") else "")
         + '\n\nSource excerpts (verify the answer against these):\n'
         + refs
     )
