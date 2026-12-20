@@ -17,6 +17,17 @@ var ErrFileTooLarge = fmt.Errorf("file exceeds maximum allowed size of %d bytes"
 // Symlinks to regular files are allowed. Devices, pipes, sockets and directories
 // are rejected before opening, and the opened handle is checked again.
 func ReadFileBounded(path string) ([]byte, error) {
+	file, err := OpenBounded(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return ReadAllBounded(file, MaxInputFileSize)
+}
+
+// OpenBounded validates an opened regular file. Callers must still limit reads
+// in case the input grows after validation, and close the returned handle.
+func OpenBounded(path string) (*os.File, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return nil, err
@@ -30,22 +41,23 @@ func ReadFileBounded(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
-
 	fileInfo, err := file.Stat()
 	if err != nil {
+		file.Close()
 		return nil, err
 	}
 
 	if !fileInfo.Mode().IsRegular() || !os.SameFile(info, fileInfo) {
+		file.Close()
 		return nil, fmt.Errorf("input changed while opening: %s", path)
 	}
 
 	if fileInfo.Size() > MaxInputFileSize {
+		file.Close()
 		return nil, fmt.Errorf("%w: %d bytes", ErrFileTooLarge, fileInfo.Size())
 	}
 
-	return ReadAllBounded(file, MaxInputFileSize)
+	return file, nil
 }
 
 // ReadAllBounded reads from a reader with a hard size limit.

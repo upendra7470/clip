@@ -8,6 +8,8 @@ import (
 )
 
 type options struct {
+	cache              bool
+	stream             bool
 	helpFlag           bool
 	helpAllFlag        bool
 	hFlag              bool
@@ -68,6 +70,8 @@ type options struct {
 }
 
 func (opts *options) bind(flagSet *flag.FlagSet) {
+	flagSet.BoolVar(&opts.cache, "cache", false, "Cache local extraction results on disk for up to 24 hours")
+	flagSet.BoolVar(&opts.stream, "stream", false, "Stream ordered directory results with --stdout --format jsonl")
 	flagSet.BoolVar(&opts.helpFlag, "help", false, "Show help message")
 	flagSet.BoolVar(&opts.helpAllFlag, "help-all", false, "List all command-line options")
 	flagSet.BoolVar(&opts.hFlag, "h", false, "Show help message")

@@ -30,6 +30,10 @@ func (c *invocation) document() int {
 		return 1
 	}
 	isRemoteURL := strings.Contains(filePath, "://")
+	if isRemoteURL && c.cache {
+		fmt.Fprintln(c.stderr, "URL inputs cannot be cached.")
+		return 1
+	}
 	if isRemoteURL && c.manifestFlag != "" {
 		fmt.Fprintln(c.stderr, "Error: --manifest is unavailable for temporary remote input")
 		return 1
@@ -92,6 +96,10 @@ func (c *invocation) document() int {
 	}
 	if !info.IsDir() && info.Size() > security.MaxInputFileSize {
 		fmt.Fprintf(c.stderr, "Error: file size %d bytes exceeds maximum allowed %d bytes\n", info.Size(), security.MaxInputFileSize)
+		return 1
+	}
+	if c.stream && !info.IsDir() {
+		fmt.Fprintln(c.stderr, "--stream requires a directory.")
 		return 1
 	}
 	if !info.IsDir() && c.jobsFlag != 1 {
