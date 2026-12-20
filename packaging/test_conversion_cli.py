@@ -32,6 +32,9 @@ with tempfile.TemporaryDirectory() as folder:
     environment = dict(os.environ, CLIP_PYTHON=sys.executable)
     if args.bundled:
         environment.pop("CLIP_PYTHON", None)
+        environment.pop("PYTHONPATH", None)
+        environment["PATH"] = str(folder)
+        environment["CLIP_OFFLINE"] = "1"
     doctor = subprocess.run(
         [str(executable), "doctor", "--fix"],
         env=environment,

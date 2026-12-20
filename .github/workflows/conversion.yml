@@ -29,11 +29,6 @@ jobs:
       - name: Check distribution metadata and installed bytes
         if: runner.os == 'Linux'
         run: python packaging/test_distribute.py
-      - name: Measure startup, extraction and warm cache latency
-        if: runner.os == 'Linux'
-        run: |
-          go build -o ./clip-benchmark ./cmd/clip
-          python benchmarks/cli.py ./clip-benchmark
       - name: Test release conversion without a Python override
         shell: bash
         run: |
@@ -41,6 +36,9 @@ jobs:
           python packaging/build_converter.py
           go build -tags clip_runtime -o build/clip.exe ./cmd/clip
           python packaging/test_conversion_cli.py --bundled --binary build/clip.exe
+      - name: Measure startup, extraction and warm cache latency on the bundled build
+        if: runner.os == 'Linux'
+        run: python benchmarks/cli.py ./build/clip.exe
       - name: Read a mixed Telugu and English scan offline
         if: runner.os == 'Linux'
         run: |

@@ -93,7 +93,9 @@ def paragraph(doc, line, fonts, stats):
         stats["headings"] += 1
     else:
         item = doc.add_paragraph()
-    if re.fullmatch(r"[\w\s+*/^().−√π-]{1,70}=[\w\s+*/^().−√π-]{1,70}", text):
+    if re.fullmatch(r"[\w\s+*/^().−√π-]{1,70}=[\w\s+*/^().−√π-]{1,70}", text) and re.search(
+        r"[+*/^−√π]|\b[a-zA-Z]\s*=\s*[0-9]", text
+    ):
         equation = OxmlElement("m:oMath")
         run = OxmlElement("m:r")
         content = OxmlElement("m:t")

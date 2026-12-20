@@ -71,7 +71,7 @@ type options struct {
 
 func (opts *options) bind(flagSet *flag.FlagSet) {
 	flagSet.BoolVar(&opts.cache, "cache", false, "Cache local extraction results on disk for up to 24 hours")
-	flagSet.BoolVar(&opts.stream, "stream", false, "Stream ordered directory results with --stdout --format jsonl")
+	flagSet.BoolVar(&opts.stream, "stream", false, "Stream a .txt file or a JSONL directory to stdout")
 	flagSet.BoolVar(&opts.helpFlag, "help", false, "Show help message")
 	flagSet.BoolVar(&opts.helpAllFlag, "help-all", false, "List all command-line options")
 	flagSet.BoolVar(&opts.hFlag, "h", false, "Show help message")
@@ -129,4 +129,20 @@ func (opts *options) bind(flagSet *flag.FlagSet) {
 	flagSet.BoolVar(&opts.stdinFlag, "stdin", false, "Read one document or text stream from standard input")
 	flagSet.StringVar(&opts.stdinNameFlag, "stdin-name", "", "Filename hint for stdin, required for ZIP-based formats")
 	flagSet.IntVar(&opts.jobsFlag, "jobs", 1, "Parallel workers for directory extraction (1-16)")
+}
+
+func (o *options) usesCapture() bool {
+	return o.autoFlag || o.clipboardFlag || o.watchFlag || o.screenFlag
+}
+
+func (o *options) usesLibrary() bool {
+	return o.indexFlag || o.searchFlag != ""
+}
+
+func (o *options) managesModels() bool {
+	return o.modelsFlag || o.modelInstallFlag != "" || o.modelUseFlag != "" || o.modelRemoveFlag != ""
+}
+
+func (o *options) managesPresets() bool {
+	return o.presetsFlag || o.presetSaveFlag != "" || o.presetRunFlag != "" || o.presetDeleteFlag != ""
 }

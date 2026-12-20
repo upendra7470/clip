@@ -80,6 +80,8 @@ func TestUpdateVerifiesAndInstallsOnlyNewerReleases(t *testing.T) {
 					return response, nil
 				})},
 			}
+			state := State{directory: t.TempDir(), executable: executable}
+			source.beforeInstall = state.rememberPrevious
 			tag, err := source.update(context.Background(), executable, "4.9.0")
 			if row.wantError == "" && err != nil || row.wantError != "" && (err == nil || !strings.Contains(err.Error(), row.wantError)) {
 				t.Fatalf("error = %v, want %q", err, row.wantError)
@@ -98,6 +100,36 @@ func TestUpdateVerifiesAndInstallsOnlyNewerReleases(t *testing.T) {
 			files, err := os.ReadDir(filepath.Dir(executable))
 			if err != nil || len(files) != 1 {
 				t.Fatalf("update left files behind: %v, read error = %v", files, err)
+			}
+			if !row.wantInstall {
+				return
+			}
+			restore := releaseSource{
+				downloadURL: source.downloadURL,
+				verifyChecksums: func(_ context.Context, tag string, data []byte) error {
+					if tag != "v4.9.0" || string(data) != fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte(before)), asset) {
+						t.Fatalf("unexpected rollback tag or checksum: %s %s", tag, data)
+					}
+					return nil
+				},
+				client: &http.Client{Transport: releaseTransport(func(request *http.Request) (*http.Response, error) {
+					body := before
+					switch request.URL.Path {
+					case "/download/v4.9.0/checksums.txt":
+						body = fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte(before)), asset)
+					case "/download/v4.9.0/" + asset:
+					default:
+						t.Fatalf("unexpected rollback request: %s", request.URL)
+					}
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+				})},
+			}
+			tag, err = state.rollback("4.10.0", restore)
+			if err != nil || tag != "v4.9.0" {
+				t.Fatalf("rollback = %s, %v", tag, err)
+			}
+			if restored, err := os.ReadFile(executable); err != nil || string(restored) != before {
+				t.Fatalf("restored = %q, %v", restored, err)
 			}
 		})
 	}

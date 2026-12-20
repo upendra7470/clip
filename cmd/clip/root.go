@@ -149,10 +149,10 @@ func (c *invocation) execute() int {
 	if code := c.validateInput(); code != 0 {
 		return code
 	}
-	if c.presetsFlag || c.presetSaveFlag != "" || c.presetRunFlag != "" || c.presetDeleteFlag != "" {
+	if c.managesPresets() {
 		return c.presets()
 	}
-	if c.modelsFlag || c.modelInstallFlag != "" || c.modelUseFlag != "" || c.modelRemoveFlag != "" {
+	if c.managesModels() {
 		return c.models()
 	}
 	if code := c.validateOptions(); code != 0 {

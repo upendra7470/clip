@@ -31,7 +31,7 @@ func install(root, data string) (string, error) {
 		return "", err
 	}
 	hash := sha256.New()
-	if _, err := io.WriteString(hash, data); err != nil {
+	if _, err := io.CopyBuffer(hash, io.LimitReader(strings.NewReader(data), int64(len(data))), make([]byte, 64*1024)); err != nil {
 		return "", err
 	}
 	name := fmt.Sprintf("convert-%x", hash.Sum(nil))

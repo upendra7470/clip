@@ -38,3 +38,19 @@ func TestStreamAndCache(t *testing.T) {
 		t.Fatal("stale cached result")
 	}
 }
+
+func TestStreamTextPreservesBytesAndRejectsProcessingFlags(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notes.txt")
+	text := strings.Repeat("తెలుగు notes\r\n", 5000) + "last line"
+	if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errors bytes.Buffer
+	if Run([]string{"--stream", "--stdout", path}, &out, &errors) != 0 || out.String() != text {
+		t.Fatalf("unexpected output length %d: %s", out.Len(), errors.String())
+	}
+	out.Reset()
+	if Run([]string{"--stream", "--stdout", "--redact", path}, &out, &errors) == 0 || out.Len() != 0 {
+		t.Fatal("streaming bypassed redaction")
+	}
+}

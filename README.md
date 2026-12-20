@@ -80,6 +80,7 @@ Check `clip --help` for the features in your version.
 | Index documents | `clip index ./reports` |
 | Find an exact phrase with line numbers | `clip search '"payment terms"'` |
 | Extract labeled exam details | `clip --schema exam --format json --stdout exam.pdf` |
+| Stream a local text file without loading it into memory | `clip --stream --stdout notes.txt` |
 | Stream a directory in sorted order | `clip --stream --jobs 4 --format jsonl --stdout ./reports` |
 
 `clip redact` creates a text file. Check the result before sharing.
