@@ -35,14 +35,22 @@ def _engine():
 
 
 def positioned(image):
-    import numpy as np
-
     check_image(image)
     size = image.size
     preview = image.convert("RGB")
     preview.thumbnail((MAX_EDGE, MAX_EDGE))
+    try:
+        engine = _engine()
+    except ModuleNotFoundError as error:
+        if error.name not in {"onnxruntime", "rapidocr_onnxruntime"}:
+            raise
+        from .tesseract import words
+
+        return words(image, "eng")
+    import numpy as np
+
     array = np.asarray(preview)[:, :, ::-1].copy()
-    result, _ = _engine()(array)
+    result, _ = engine(array)
     words = []
     for vertices, text, confidence in result or ():
         if not text.strip():
@@ -113,10 +121,14 @@ def select_candidate(candidates):
 
 
 def recognize(image, *, layout="auto", enhance=False, language="auto"):
-    if language not in {"auto", "en", "eng"}:
-        raise ValueError("The bundled OCR model supports auto, en, and eng.")
+    from .tesseract import LANGUAGES, words
+
     image = ImageOps.exif_transpose(image)
     check_image(image)
+    if language in LANGUAGES:
+        return render(words(image, LANGUAGES[language]), layout)
+    if language not in {"auto", "en", "eng"}:
+        raise ValueError("Unsupported OCR language. Use en, te, eng+tel, hi, ta or kn.")
     baseline = positioned(image)
     if (
         not enhance
