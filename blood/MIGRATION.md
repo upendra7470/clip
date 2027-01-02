@@ -1,6 +1,6 @@
 # Clip → Blood migration (experimental)
 
-**Status: incomplete, uncompiled, not feature-parity verified.** This directory is not part of Clip's production build, and the `clip` / `clip-ocr` commands remain provided by Go/Python. Do not ship `clip-blood` in releases or replace install scripts based on this work.
+**Status: incomplete, Linux compiler-checked and built in GitHub Actions, not feature-parity verified.** This directory is not part of Clip's production build, and the `clip` / `clip-ocr` commands remain provided by Go/Python. Do not ship `clip-blood` in releases or replace install scripts based on this work.
 
 ## Baseline architecture (main branch, January 2027)
 
@@ -19,7 +19,7 @@ Blood compiler support per upstream README: macOS 15+ Apple Silicon; Linux x86-6
 
 `clip-blood --stdout file.pdf 5-15` exercises Blood's PDF reader and text extraction, including 1-based page selection. It is deliberately separate from the production `clip file.pdf 5-15` command. The open-ended `-5` range is transformed into Blood PDF's `1-5`; other formats use the upstream PDF parser. Error output and text formatting are *not* claimed to match Go.
 
-**Unverified:** the code has not been compiled or tested using `blood`. In the current execution environment the Blood compiler is unavailable and direct access to GitHub release artifacts is blocked. The baseline Go suite has not been run either. Treat failures from future CI as migration blockers, not as passing evidence.
+**Validation:** GitHub Actions installed Blood 0.0.30 on Linux and completed `blood check`, one unit test, `blood lint`, `blood build`, and a `--help` smoke run on commit `0b06adc`. A second range test, native PDF smoke fixture and artifact upload were added afterwards and must be checked on their new CI run. The local execution environment has no Blood compiler or direct network access to release artifacts; baseline Go/Python parity tests have not been run. The job is experimental and non-blocking, so inspect the individual job conclusion and logs, not only the overall workflow result.
 
 ## Local validation (requires Blood 0.0.30)
 
