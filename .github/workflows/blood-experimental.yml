@@ -1,0 +1,39 @@
+name: Blood experimental (non-blocking migration)
+
+on:
+  push:
+    branches: [rewrite/blood]
+    paths:
+      - 'blood/**'
+      - '.github/workflows/blood-experimental.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: Experimental Blood Linux build
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain prerequisites
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: Install Blood (upstream installer)
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh -o /tmp/install-blood.sh
+          sh /tmp/install-blood.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Check and test native PDF spike
+        working-directory: blood
+        env:
+          BLOOD_TOOLCHAIN_AUTO: "1"
+        run: |
+          blood --version
+          blood pkg lock
+          blood check
+          blood test
+          blood lint
+          blood build clip_blood.main -o clip-blood
+          ./clip-blood --help
