@@ -29,12 +29,12 @@ pub fn extract_text(data: [u8], range: str) -> str fails { pdf.Error, std.Malfor
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let args = std.os.args()
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
-        let _ = try std.sys.Stdio.write_out(usage())
+        if (try std.sys.Stdio.write_out(usage())).is_err() { return 1 }
         return 0
     }
     if args.len() < 2 || args.len() > 3 || args[0] != "--stdout" {
         std.sys.Stdio.eprintln("clip-blood: only --stdout PDF extraction is implemented in this experimental build")
-        let _ = try std.sys.Stdio.write_out(usage())
+        if (try std.sys.Stdio.write_out(usage())).is_err() { return 1 }
         return 2
     }
     let path = args[1]
@@ -67,4 +67,15 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
 test "usage identifies the limited PDF stdout mode" {
     assert usage().contains("--stdout")
     assert usage().contains("PAGE_RANGE")
+}
+
+test "Blood PDF page ranges select 1-based pages" {
+    let p = pdf.parse_page_spec("5-15", 20)?
+    assert p.len() == 11
+    assert p[0] == 4
+    assert p[10] == 14
+    let first = pdf.parse_page_spec("1-5", 20)?
+    assert first.len() == 5
+    let tail = pdf.parse_page_spec("5-", 20)?
+    assert tail.len() == 16
 }
