@@ -43,7 +43,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         return 2
     }
     let range = if args.len() == 3 { args[2] } else { "" }
-    let bytes = try std.sys.Fs.read(path) catch {
+    let bytes = std.sys.Fs.read(path) catch {
         std.sys.IoError { .. } => {
             std.sys.Stdio.eprintln("clip-blood: unable to read input PDF")
             return 1
