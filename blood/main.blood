@@ -1,0 +1,70 @@
+/// Experimental native PDF-to-stdout path for Clip.
+/// Only the explicitly supported subset is handled here. The production
+/// clip command still supplies OCR, rich clipboard, converters and other formats.
+namespace clip_blood
+
+pub fn usage() -> str {
+    "Usage: clip-blood --stdout INPUT.pdf [PAGE_RANGE]\n       clip-blood --help\n"
+}
+
+pub fn extract_text(data: [u8], range: str) -> str fails { pdf.Error, std.Malformed } {
+    let doc = pdf.parse_doc(data)?
+    let pages = pdf.collect_pages(data, mut doc)?
+    let selected: Vec<pdf.PageInfo> = []
+    if range.is_empty() {
+        for pg in pages { selected.push(pg) }
+    } else {
+        let indices = if range.starts_with("-") {
+            pdf.parse_page_spec("1$range", pages.len())?
+        } else {
+            pdf.parse_page_spec(range, pages.len())?
+        }
+        for idx in indices { selected.push(pages[idx]) }
+    }
+    let out = std.bytes.Bytes.new()
+    pdf.extract_all_text(data, mut doc, selected.view_of(), mut out)?
+    out.to_str()?
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let args = std.os.args()
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+        let _ = try std.sys.Stdio.write_out(usage())
+        return 0
+    }
+    if args.len() < 2 || args.len() > 3 || args[0] != "--stdout" {
+        std.sys.Stdio.eprintln("clip-blood: only --stdout PDF extraction is implemented in this experimental build")
+        let _ = try std.sys.Stdio.write_out(usage())
+        return 2
+    }
+    let path = args[1]
+    if !path.ends_with(".pdf") && !path.ends_with(".PDF") {
+        std.sys.Stdio.eprintln("clip-blood: only PDF inputs are supported")
+        return 2
+    }
+    let range = if args.len() == 3 { args[2] } else { "" }
+    let bytes = try std.sys.Fs.read(path) catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("clip-blood: unable to read input PDF")
+            return 1
+        }
+    }
+    let result = try extract_text(bytes.view_of(), range)
+    match result {
+        .Ok(output) => {
+            if (try std.sys.Stdio.write_out("$output\n")).is_err() {
+                return 1
+            }
+            0
+        },
+        .Err(_) => {
+            std.sys.Stdio.eprintln("clip-blood: unsupported or invalid PDF, page range or text encoding")
+            1
+        },
+    }
+}
+
+test "usage identifies the limited PDF stdout mode" {
+    assert usage().contains("--stdout")
+    assert usage().contains("PAGE_RANGE")
+}
