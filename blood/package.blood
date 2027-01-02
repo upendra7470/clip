@@ -1,0 +1,10 @@
+/// Experimental native Clip core, separate from the production Go and Python builds.
+/// Blood 0.0.30 is pre-alpha; see MIGRATION.md before packaging.
+Package {
+    name: "clip_blood"
+    entry: "clip_blood.main"
+    toolchain: "0.0.30"
+    deps: [
+        Dep { name: "pdf", source: .Blood }
+    ]
+}
