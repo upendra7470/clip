@@ -49,15 +49,15 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
             return 1
         }
     }
-    let result = try extract_text(bytes.view_of(), range)
+    let result: Option<str> = try extract_text(bytes.view_of(), range)
     match result {
-        .Ok(output) => {
+        .Some(output) => {
             if (try std.sys.Stdio.write_out("$output\n")).is_err() {
                 return 1
             }
             0
         },
-        .Err(_) => {
+        .None => {
             std.sys.Stdio.eprintln("clip-blood: unsupported or invalid PDF, page range or text encoding")
             1
         },
